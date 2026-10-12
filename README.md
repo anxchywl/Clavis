@@ -16,7 +16,7 @@ use.
 - Thirteen slots a day from 09:00 to 22:00, with taken slots shown only as
   unavailable
 - Booking and releasing from a bottom sheet, each confirmed before it counts
-- The weekly limit shown under the week, and swiping between weeks
+- Weekly booking limit, with swipe navigation between weeks
 - Booking for next week opens on Sunday from 21:00 to 22:00, Almaty time
 - English, Russian and Kazakh, in light and dark mode
 - A backend that commits each booking atomically, replays retries safely and
