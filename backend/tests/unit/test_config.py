@@ -55,6 +55,23 @@ def test_api_documentation_is_refused_in_production() -> None:
         settings(APP_ENV=AppEnvironment.production, API_DOCS_ENABLED=True)
 
 
+@pytest.mark.parametrize("project_id", [None, ""])
+def test_firebase_auth_requires_a_project_id(project_id: str | None) -> None:
+    with pytest.raises(PydanticValidationError, match="FIREBASE_PROJECT_ID"):
+        settings(AUTH_ADAPTER=AuthAdapter.firebase, FIREBASE_PROJECT_ID=project_id)
+
+
+def test_firebase_auth_runs_in_production() -> None:
+    built = settings(
+        APP_ENV=AppEnvironment.production,
+        AUTH_ADAPTER=AuthAdapter.firebase,
+        FIREBASE_PROJECT_ID="demo-project",
+    )
+
+    assert built.firebase_roles_claim == "numer_roles"
+    assert built.firebase_operator_role == "clavis:operator"
+
+
 def test_wildcard_cors_origin_is_refused() -> None:
     with pytest.raises(PydanticValidationError, match="wildcard CORS"):
         settings(CORS_ALLOWED_ORIGINS="*")
