@@ -1,13 +1,21 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from hmac import compare_digest
 from typing import Any
 
 import jwt
+from numer_identity import (
+    FirebaseVerifier,
+    GoogleX509KeySource,
+    KeySource,
+    KeysUnavailable,
+    TokenInvalid,
+)
 
 from app.config import AuthAdapter, Settings
 from app.domain.auth import AccountStatus, ExternalIdentity, TokenIdentityResolver
-from app.domain.errors import UnauthorizedError
+from app.domain.errors import ServiceUnavailableError, UnauthorizedError
 
 
 # rejects every token on purpose, replace it rather than fall back to development
@@ -122,7 +130,64 @@ class DevelopmentPrincipalResolver:
         )
 
 
+class FirebasePrincipalResolver:
+    def __init__(self, verifier: FirebaseVerifier, *, operator_role: str) -> None:
+        self._verifier = verifier
+        self._operator_role = operator_role
+
+    async def resolve(self, token: str) -> ExternalIdentity:
+        try:
+            claims = await self._verifier.verify(token)
+        except TokenInvalid as error:
+            raise UnauthorizedError(
+                "token_invalid",
+                "The authentication token is not valid.",
+            ) from error
+        except KeysUnavailable as error:
+            raise ServiceUnavailableError(
+                "identity_unavailable",
+                "Sign-in cannot be verified right now.",
+            ) from error
+        return ExternalIdentity(
+            external_issuer=claims.issuer,
+            external_subject=claims.uid,
+            account_status=AccountStatus.active,
+            display_name=claims.name,
+            is_operator=self._operator_role in claims.roles,
+        )
+
+
+async def _nothing_to_close() -> None:
+    return None
+
+
+# a key source passed in belongs to the caller, only one built here is closed
+def create_firebase_resolver(
+    settings: Settings,
+    key_source: KeySource | None = None,
+) -> tuple[FirebasePrincipalResolver, Callable[[], Awaitable[None]]]:
+    project_id = settings.firebase_project_id
+    if not project_id:
+        raise ValueError("firebase authentication is not configured")
+    close: Callable[[], Awaitable[None]] = _nothing_to_close
+    if key_source is None:
+        google = GoogleX509KeySource()
+        key_source, close = google, google.aclose
+    verifier = FirebaseVerifier(
+        project_id=project_id,
+        key_source=key_source,
+        roles_claim=settings.firebase_roles_claim,
+    )
+    resolver = FirebasePrincipalResolver(
+        verifier,
+        operator_role=settings.firebase_operator_role,
+    )
+    return resolver, close
+
+
 def create_principal_resolver(settings: Settings) -> TokenIdentityResolver:
+    if settings.auth_adapter == AuthAdapter.firebase:
+        raise ValueError("the firebase resolver needs create_firebase_resolver")
     if settings.auth_adapter == AuthAdapter.development:
         return DevelopmentPrincipalResolver(settings)
     if settings.host_auth_configured:
