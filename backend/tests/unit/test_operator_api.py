@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -11,6 +12,9 @@ from tests.conftest import (
     almaty,
     bearer,
     development_env,
+    firebase_env,
+    firebase_keys,
+    firebase_token,
     settings,
     slot,
 )
@@ -38,6 +42,27 @@ def test_operator_routes_refuse_a_student(client: TestClient) -> None:
         )
         assert response.status_code == 403, path
         assert response.json()["error"]["code"] == "operator_required"
+
+
+@pytest.mark.parametrize(
+    ("roles", "status"),
+    [(["clavis:operator"], 200), (["gradus:operator"], 403), (None, 403)],
+)
+def test_a_firebase_token_needs_the_operator_role(
+    roles: list[str] | None,
+    status: int,
+) -> None:
+    app = create_app(
+        settings(**firebase_env()),
+        firebase_key_source=firebase_keys(),
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/api/v1/operator/weeks/2026-09-21/bookings",
+            headers=bearer(firebase_token(numer_roles=roles)),
+        )
+
+    assert response.status_code == status
 
 
 def test_an_operator_sees_who_booked(client: TestClient) -> None:

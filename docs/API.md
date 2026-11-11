@@ -15,6 +15,9 @@ Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the for
 Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. It never reads a student, quota, role, or time from the request.
 
 - `AUTH_ADAPTER=host` verifies a JWT from the host: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
+- `AUTH_ADAPTER=firebase` takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Revocation is not checked, so a token and its roles stay valid until it expires, at most an hour after it was issued.
+- When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
+- Bookings, booking requests, and weekly limits are keyed on the bare subject, with no issuer. That holds only while a deployment trusts one issuer. Changing the adapter or the project leaves existing rows under the old subjects.
 - `AUTH_ADAPTER=development` accepts two fixed tokens, one student and one operator. Startup refuses it in production.
 - With no issuer and key, the host adapter rejects every token.
 
@@ -53,7 +56,7 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | `operator_required`, `account_suspended` | 403 | unavailable |
 | `attendance_too_early`, `attendance_invalid`, `weekly_limit_invalid` | 409, 422 | operator only |
 | `request_body_too_large` | 413 | unavailable |
-| `database_unavailable` | 503 | offline |
+| `database_unavailable`, `identity_unavailable` | 503 | offline |
 | `internal_error` | 500 | unavailable |
 
 A connection failure, a timeout, or a 502, 503 or 504 counts as offline. Another student's booking returns `booking_not_found`, not a 403, so a request cannot confirm that a booking id exists.

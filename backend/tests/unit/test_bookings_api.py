@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9,10 +11,15 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from tests.conftest import (
     OPERATOR_TOKEN,
+    OTHER_UID,
     STUDENT_TOKEN,
+    STUDENT_UID,
     almaty,
     bearer,
     development_env,
+    firebase_env,
+    firebase_keys,
+    firebase_token,
     settings,
     slot,
 )
@@ -206,6 +213,33 @@ def test_another_students_booking_cannot_be_released(client: TestClient) -> None
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "booking_not_found"
+
+
+def test_a_firebase_booking_belongs_to_the_uid(tmp_path: Path) -> None:
+    database = tmp_path / "clavis.sqlite3"
+    app = create_app(
+        settings(**firebase_env(DATABASE_PATH=str(database))),
+        firebase_key_source=firebase_keys(),
+    )
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        owner = firebase_token(STUDENT_UID)
+        response = book(client, slot(21, 10), token=owner)
+        assert response.status_code == 201
+        booking_id = response.json()["data"]["id"]
+
+        refused = client.post(
+            f"/api/v1/bookings/{booking_id}/release",
+            headers=bearer(firebase_token(OTHER_UID)),
+        )
+
+        assert refused.status_code == 404
+        assert refused.json()["error"]["code"] == "booking_not_found"
+        assert week(client, owner)["bookings"][0]["id"] == booking_id
+
+    with closing(sqlite3.connect(database)) as connection:
+        stored = connection.execute("SELECT subject, status FROM bookings").fetchall()
+    assert stored == [(STUDENT_UID, "confirmed")]
 
 
 def test_bookings_survive_a_restart_and_release_closes_on_time(

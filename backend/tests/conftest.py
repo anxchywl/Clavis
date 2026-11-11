@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -8,6 +9,12 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
+from numer_identity.testing import (
+    StaticKeySource,
+    make_test_keypair,
+    sign_token,
+    valid_claims,
+)
 
 from app.config import AppEnvironment, AuthAdapter, Settings
 from app.main import create_app
@@ -104,3 +111,31 @@ def host_settings() -> Settings:
         HOST_JWT_ALGORITHM="RS256",
         HOST_JWT_PUBLIC_KEY=public_pem(_signing_key),
     )
+
+
+FIREBASE_PROJECT = "demo-project"
+STUDENT_UID = "A" * 28
+OTHER_UID = "B" * 28
+
+_firebase_key, _firebase_public_key = make_test_keypair()
+
+
+def firebase_env(**overrides: object) -> dict[str, object]:
+    return {
+        "AUTH_ADAPTER": AuthAdapter.firebase,
+        "FIREBASE_PROJECT_ID": FIREBASE_PROJECT,
+        "DEVELOPMENT_CLOCK": WINDOW_OPEN.isoformat(),
+        **overrides,
+    }
+
+
+def firebase_keys() -> StaticKeySource:
+    return StaticKeySource({"test": _firebase_public_key})
+
+
+def firebase_claims(uid: str = STUDENT_UID, **overrides: object) -> dict[str, object]:
+    return valid_claims(FIREBASE_PROJECT, uid, time.time(), **overrides)
+
+
+def firebase_token(uid: str = STUDENT_UID, **overrides: object) -> str:
+    return sign_token(firebase_claims(uid, **overrides), _firebase_key)

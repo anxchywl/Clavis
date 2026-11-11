@@ -25,6 +25,7 @@ HOST_ALGORITHMS = frozenset(
 class AuthAdapter(StrEnum):
     host = "host"
     development = "development"
+    firebase = "firebase"
 
 
 class Settings(BaseSettings):
@@ -93,6 +94,24 @@ class Settings(BaseSettings):
     host_operator_value: str | None = Field(
         default=None,
         alias="HOST_OPERATOR_VALUE",
+    )
+
+    # firebase id tokens, verified against google's public keys
+    firebase_project_id: str | None = Field(
+        default=None,
+        alias="FIREBASE_PROJECT_ID",
+    )
+    firebase_roles_claim: str = Field(
+        default="numer_roles",
+        alias="FIREBASE_ROLES_CLAIM",
+        min_length=1,
+        max_length=64,
+    )
+    firebase_operator_role: str = Field(
+        default="clavis:operator",
+        alias="FIREBASE_OPERATOR_ROLE",
+        min_length=1,
+        max_length=64,
     )
 
     # one file on a mounted volume; ":memory:" keeps a test run off the disk
@@ -168,6 +187,10 @@ class Settings(BaseSettings):
                 == self.development_operator_auth_token.get_secret_value()
             ):
                 raise ValueError("development student and operator tokens must differ")
+        if self.auth_adapter == AuthAdapter.firebase and not self.firebase_project_id:
+            raise ValueError(
+                "FIREBASE_PROJECT_ID is required for firebase authentication"
+            )
         if production and self.development_clock is not None:
             raise ValueError("DEVELOPMENT_CLOCK cannot be set in production")
         if production and self.api_docs_enabled:

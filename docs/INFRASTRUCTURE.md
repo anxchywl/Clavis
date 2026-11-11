@@ -55,15 +55,38 @@ Plain HTTP is accepted only for `localhost`, `127.0.0.1`, `::1`, or `10.0.2.2`, 
 
 The script asks the server over SSH, as `deploy`, to issue a token for one student that expires in 12 hours. It passes the token straight into the build defines and never prints it. `PIANO_STUDENT_ID` picks the student and defaults to `student-a`. Remote mode uses `https://clavis.anxchywl.dev` unless `PIANO_API_BASE_URL` names another backend.
 
-This is a stopgap while no host app signs students in. `app.commands.issue_token` works only on the host that holds the shared secret, refuses an RS* issuer, and never issues a token longer than 24 hours. Add `--operator` for an operator token. A token defined into a build can be read back out of it, so this is for debug builds on your own device only. CI refuses a credential define.
+This works only with the `host` adapter. It is a stopgap while no host app signs students in. `app.commands.issue_token` works only on the host that holds the shared secret, refuses an RS* issuer, and never issues a token longer than 24 hours. Add `--operator` for an operator token. A token defined into a build can be read back out of it, so this is for debug builds on your own device only. CI refuses a credential define.
 
 ## Settings
 
 The service reads its settings from the environment. `.env.example` lists them with comments. The main rules:
 
 - `APP_ENV` defaults to `production`, which refuses the development adapter, `DEVELOPMENT_CLOCK`, API docs, wildcard CORS, and plain HTTP origins.
+- `AUTH_ADAPTER` is `host` (the default), `firebase`, or `development`. `firebase` needs `FIREBASE_PROJECT_ID`. `FIREBASE_ROLES_CLAIM` and `FIREBASE_OPERATOR_ROLE` default to `numer_roles` and `clavis:operator`. [API.md](API.md) describes what each adapter accepts.
 - `DATABASE_PATH` points at one SQLite file. In a container it is `/data/clavis.sqlite3` on a volume.
 - `/health/live` answers if the process is up. `/health/ready` also checks the database.
+
+## Identity library
+
+`numer-identity` is a git dependency from the public NUmer repository, pinned by tag and locked to a commit in `backend/uv.lock`. `uv sync` therefore needs `git` and access to GitHub. The image installs `git` in its builder stage only; the runtime stage copies the virtual environment and carries no `git`.
+
+## Switching to Firebase sign-in
+
+The database keys students on a bare subject, so rows written under host student ids do not belong to anyone once the subject is a Firebase uid. Count them first. This opens the database read-only and prints three numbers, never a subject: distinct subjects in `bookings`, how many look like a Firebase uid (28 letters or digits), and how many do not.
+
+```sh
+docker exec clavis-api .venv/bin/python -m app.commands.list_subjects
+```
+
+An image built before the command existed can run it from a checkout, on the host:
+
+```sh
+docker exec -i clavis-api .venv/bin/python - < backend/app/commands/list_subjects.py
+```
+
+Locally, run `uv run python -m app.commands.list_subjects` in `backend/` with `DATABASE_PATH` pointing at the database.
+
+Then set `AUTH_ADAPTER=firebase` and `FIREBASE_PROJECT_ID` in `.env.production` and deploy. Host tokens stop working at that point, `scripts/run_production.sh` included.
 
 ## CI and deployment
 
@@ -80,9 +103,9 @@ A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a se
 | `DEPLOY_PATH` | secret | `/home/deploy/clavis/repo` |
 | `CLAVIS_API_DOMAIN` | variable | `clavis.anxchywl.dev` |
 
-`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, starts it, and waits for `/health/ready` over HTTPS. If any step fails, it restores the previous image. Preflight refuses a dirty tree, development tokens, a development clock, API docs, a missing issuer or key, or a missing backup directory.
+`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, starts it, and waits for `/health/ready` over HTTPS. If any step fails, it restores the previous image. Preflight refuses a dirty tree, development tokens, a development clock, API docs, an adapter other than `host` or `firebase`, a `host` setup missing its issuer or key, a `firebase` setup missing its project id, or a missing backup directory.
 
-The host keeps `.env.production` next to the checkout, readable only by `deploy`. There is no separate host app yet, so the token issuer is this service's own HS256 secret, generated on the host and stored only in that file. When a real host app exists, move to RS256 and keep only its public key here.
+The host keeps `.env.production` next to the checkout, readable only by `deploy`. With the `host` adapter there is no separate host app yet, so the token issuer is this service's own HS256 secret, generated on the host and stored only in that file. When a real host app exists, move to RS256 and keep only its public key here.
 
 Another project's Caddy owns ports 80 and 443 on the host. The service joins that proxy's network and publishes no port. Its site block lives in the wished repository's `infra/caddy/Caddyfile.production` and proxies to `clavis-api:8000`.
 

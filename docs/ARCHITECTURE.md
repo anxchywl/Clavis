@@ -43,8 +43,10 @@ The schedule uses existing app_ui tokens. Sheets are scrollable and safe-area aw
 
 - `domain` holds the room rules, booking model, and typed errors. It imports no framework and no database.
 - `application` holds the booking service and the store and clock protocols. It does not import the web layer or the store.
-- `infrastructure` holds the SQLite store, the clocks, and the token resolvers.
+- `infrastructure` holds the SQLite store, the clocks, and the token resolvers. `AUTH_ADAPTER` picks one resolver: `host`, `firebase`, or `development`. The firebase resolver wraps the `numer_identity` library, pinned by git tag from the NUmer repository, and nothing outside `infrastructure/auth` uses it except `main.py`, which passes its key source through.
 - `api` holds the routes, request schemas, and the error envelope. It never names the store.
+
+The store knows a student only as a subject string with no issuer, so a deployment trusts exactly one issuer. A second one would need the issuer in the schema.
 
 Boundary tests enforce these rules. SQLite suits one process on one host. A second replica would need a shared database behind the same store protocol.
 

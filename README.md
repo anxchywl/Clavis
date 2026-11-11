@@ -5,9 +5,9 @@ week's one-hour slots, book up to two a week, and release a slot they cannot
 use.
 
 > **Work in progress.** The app and its backend run, and the booking rules are
-> enforced on the server. Sign-in still comes from a host that does not exist
-> yet, so the standalone app uses development tokens. [Limits](#limits) says
-> more.
+> enforced on the server. The backend can verify NUmer's Firebase sign-in, but
+> the standalone app has no sign-in and uses development tokens.
+> [Limits](#limits) says more.
 
 ## Features
 
@@ -89,9 +89,10 @@ Settings, sample cases and deployment are in
 
 ## Limits
 
-- **No real accounts yet.** The backend verifies tokens from a host, but no
-  host issues them, so the standalone app uses development tokens. The access
-  list and `@nu.edu.kz` sign-in are not checked.
+- **No sign-in in the app.** The backend verifies host tokens or NUmer's
+  Firebase ID tokens, but the standalone app obtains neither, so it uses
+  development tokens. The access list and `@nu.edu.kz` accounts are not
+  checked.
 - **One server process.** Bookings live in one SQLite file. That is enough for
   one room, but a second replica would need a shared database.
 - **No operator screen.** Attendance and penalties go through the operator

@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -6,6 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy
 
 WORKDIR /app
+
+# the identity library is a git dependency, and the slim image has no git
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.21 /uv /uvx /bin/
 
@@ -15,6 +20,18 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY backend/app ./app
 RUN uv sync --frozen --no-dev
+
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# the same directory as the builder, the virtual environment holds absolute paths
+WORKDIR /app
+
+COPY --from=builder /app/.venv ./.venv
+COPY backend/pyproject.toml backend/uv.lock ./
+COPY backend/app ./app
 
 # the database lives on a volume mounted here; a new volume takes this owner.
 # fixed ids, so a backup directory on the host can be given to this user
