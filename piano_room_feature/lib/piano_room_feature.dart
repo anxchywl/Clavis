@@ -10,6 +10,7 @@ import 'src/domain/piano_room_repository.dart';
 import 'src/l10n/piano_room_strings.dart';
 import 'src/presentation/piano_room_screen.dart';
 
+export 'src/domain/piano_room_failure.dart';
 export 'src/domain/piano_room_models.dart';
 export 'src/domain/piano_room_policy.dart';
 export 'src/domain/piano_room_repository.dart';
@@ -23,12 +24,16 @@ class PianoRoomFeature extends StatefulWidget {
     required this.policy,
     required this.now,
     this.refreshInterval = const Duration(seconds: 30),
+    this.onBooked,
+    this.onReleased,
   });
   final PianoRoomSession session;
   final PianoRoomRepository repository;
   final PianoRoomPolicy policy;
   final DateTime Function() now;
   final Duration refreshInterval;
+  final void Function(PianoRoomBooking booking)? onBooked;
+  final void Function(String bookingId)? onReleased;
   @override
   State<PianoRoomFeature> createState() => _PianoRoomFeatureState();
 }
@@ -85,6 +90,9 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
       policy: widget.policy,
       session: widget.session,
       now: widget.now,
+      // read through the widget, so a rebuilt host callback needs no new state
+      onBooked: (booking) => widget.onBooked?.call(booking),
+      onReleased: (bookingId) => widget.onReleased?.call(bookingId),
     );
     unawaited(_controller.load());
   }
@@ -95,6 +103,9 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
     if (oldWidget.session.studentId != widget.session.studentId ||
         oldWidget.repository != widget.repository ||
         oldWidget.policy != widget.policy) {
+      if (oldWidget.session.studentId != widget.session.studentId) {
+        _controller.retireAccount();
+      }
       _controller.dispose();
       _create();
     }
