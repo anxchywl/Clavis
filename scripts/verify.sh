@@ -17,7 +17,7 @@ echo "==> backend"
 echo "==> localizations"
 (cd piano_room_feature && flutter pub get >/dev/null && flutter gen-l10n)
 
-for package in app_ui piano_room_feature piano_room_app; do
+for package in piano_room_feature piano_room_app; do
   echo "==> $package"
   (
     cd "$package"

@@ -42,7 +42,6 @@ jobs:
             backend:
               - 'backend/**'
             flutter:
-              - 'app_ui/**'
               - 'piano_room_feature/**'
               - 'piano_room_app/**'
             deploy:
@@ -118,7 +117,7 @@ jobs:
 
       - name: Resolve dependencies
         run: |
-          for package in app_ui piano_room_feature piano_room_app; do
+          for package in piano_room_feature piano_room_app; do
             (cd "$package" && flutter pub get)
           done
 
@@ -128,19 +127,18 @@ jobs:
 
       - name: Check formatting
         run: |
-          for package in app_ui piano_room_feature piano_room_app; do
+          for package in piano_room_feature piano_room_app; do
             (cd "$package" && dart format --output=none --set-exit-if-changed lib test)
           done
 
       - name: Analyze
         run: |
-          for package in app_ui piano_room_feature piano_room_app; do
+          for package in piano_room_feature piano_room_app; do
             (cd "$package" && flutter analyze --no-pub --fatal-infos)
           done
 
       - name: Test
         run: |
-          (cd app_ui && flutter test --no-pub)
           (cd piano_room_app && flutter test --no-pub)
           (cd piano_room_feature && flutter test --no-pub --coverage)
 
