@@ -20,7 +20,7 @@ void main() {
           if (layer == 'domain') {
             for (final forbidden in [
               'flutter',
-              'app_ui',
+              'numer_ui',
               'dart:io',
               'http',
               'shared_preferences',

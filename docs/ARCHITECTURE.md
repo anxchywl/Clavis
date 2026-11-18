@@ -2,11 +2,13 @@
 
 ## Packages
 
-`piano_room_app -> piano_room_feature -> app_ui`, and the feature talks to `backend/` over HTTP.
+`piano_room_app -> piano_room_feature -> numer_ui`, and the feature talks to `backend/` over HTTP.
 
 The host owns identity, theme, locale, clock, policy, and repository setup. The feature does not create a `MaterialApp` or handle authentication.
 
-`app_ui` comes from the Gradus fork at commit `2bcc62067d2c89b0b0fcd1cd5d40ac515f526cc4`. Piano Room code must not be added to it. Its only generic change is optional `AppAppBar.toolbarHeight` support for large text.
+In remote mode the host passes `idToken`, which is awaited before every request and never stored, and `onSessionExpired`, which is asked once when the service answers 401. When it returns true the same request is sent once more with a new token; otherwise the feature reports the service as unavailable. The optional `onBooked` and `onReleased` callbacks of `PianoRoomFeature` run as soon as the service accepts a change, before the schedule reloads, even if the feature has closed or the week has changed meanwhile. A change that finishes after the mounted feature switched to another student is not reported. A host that removes the feature on sign-out receives the late callback and checks the account itself.
+
+`numer_ui` comes from the NUmer repository by git tag, at `packages/numer_ui`, and is changed only there. The feature uses the names in `package:numer_ui/compat.dart`, which read the host theme, so a host builds that theme with `NumerTheme.build`.
 
 ## Layers
 
@@ -35,7 +37,7 @@ The first load shows a static skeleton with one loading announcement. Cached con
 
 Automatic refresh runs every 30 seconds only while the booking window is open. It pauses when the app is not active and refreshes once when the app resumes. Closed and upcoming windows update time-based UI without a network request.
 
-The schedule uses existing app_ui tokens. Sheets are scrollable and safe-area aware. Large text is not clamped. Nonessential animation is disabled.
+The schedule uses existing numer_ui tokens. Sheets are scrollable and safe-area aware. Large text is not clamped. Nonessential animation is disabled.
 
 ## Backend
 

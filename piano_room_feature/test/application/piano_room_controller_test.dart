@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_room_feature/piano_room_feature.dart';
 import 'package:piano_room_feature/src/application/piano_room_controller.dart';
-import 'package:piano_room_feature/src/domain/piano_room_failure.dart';
 import '../support.dart';
 
 class DelayedRepository implements PianoRoomRepository {
@@ -84,6 +83,71 @@ void main() {
         session: student,
         now: () => now,
       );
+  group('host callbacks', () {
+    late List<PianoRoomBooking> booked;
+    late List<String> released;
+    PianoRoomController reporting(PianoRoomRepository repo) =>
+        PianoRoomController(
+          repository: repo,
+          policy: p,
+          session: student,
+          now: () => now,
+          onBooked: booked.add,
+          onReleased: released.add,
+        );
+
+    setUp(() {
+      booked = [];
+      released = [];
+    });
+
+    test('a made booking and its release are each reported once', () async {
+      final c = reporting(testRepository(p));
+      await c.load();
+      expect(await c.book(c.week!.days.first.slots.first), isTrue);
+      final booking = booked.single;
+      expect(booking.slotId, c.week!.days.first.slots.first.id);
+      expect(released, isEmpty);
+      expect(await c.release(booking), isTrue);
+      expect(released, [booking.id]);
+      expect(booked, hasLength(1));
+      c.dispose();
+    });
+
+    test('a refused change reports nothing', () async {
+      final repo = FailingLoadRepository(testRepository(p))
+        ..bookError = const PianoRoomFailure(PianoRoomFailureCode.conflict);
+      final c = reporting(repo);
+      await c.load();
+      expect(await c.book(c.week!.days.first.slots.first), isFalse);
+      expect(c.mutationFailure, PianoRoomFailureCode.conflict);
+      expect(booked, isEmpty);
+      expect(released, isEmpty);
+      c.dispose();
+    });
+
+    test(
+      'a failing host callback is not reported as a booking error',
+      () async {
+        final c = PianoRoomController(
+          repository: testRepository(p),
+          policy: p,
+          session: student,
+          now: () => now,
+          onBooked: (_) => throw StateError('host'),
+        );
+        await c.load();
+        await expectLater(
+          c.book(c.week!.days.first.slots.first),
+          throwsStateError,
+        );
+        expect(c.mutationFailure, isNull);
+        expect(c.submitting, isFalse);
+        c.dispose();
+      },
+    );
+  });
+
   test('load, book and release update quota after confirmation', () async {
     final c = controller(testRepository(p));
     expect(c.phase, SchedulePhase.loading);
