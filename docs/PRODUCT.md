@@ -16,6 +16,10 @@ A student can release their own confirmed booking until exactly ten minutes befo
 
 Confirmed, completed, dropped, and no-show bookings count toward quota. Released bookings do not. Penalties and attendance changes require an administrator. Operators record attendance after a slot starts and set a student's weekly limit through the backend. The client never guesses attendance.
 
+## Deleted accounts
+
+When a NUmer account is deleted, its confirmed bookings that have not started are released and their slots can be booked again. Past bookings stay in the schedule with their attendance, without the student's identity. The account's weekly limit and remembered booking requests are deleted. A disabled account changes nothing.
+
 ## Access and room rules
 
 Students must be on the room access list. The current spreadsheet accepts only `@nu.edu.kz` accounts. Neither the app nor the backend checks either rule yet.

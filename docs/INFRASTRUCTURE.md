@@ -63,6 +63,7 @@ The service reads its settings from the environment. `.env.example` lists them w
 
 - `APP_ENV` defaults to `production`, which refuses the development adapter, `DEVELOPMENT_CLOCK`, API docs, wildcard CORS, and plain HTTP origins.
 - `AUTH_ADAPTER` is `host` (the default), `firebase`, or `development`. `firebase` needs `FIREBASE_PROJECT_ID`. `FIREBASE_ROLES_CLAIM` and `FIREBASE_OPERATOR_ROLE` default to `numer_roles` and `clavis:operator`. [API.md](API.md) describes what each adapter accepts.
+- `ACCOUNT_EVENTS_SECRET` verifies [account events](#account-events). Production with the `firebase` adapter refuses to start without it.
 - `DATABASE_PATH` points at one SQLite file. In a container it is `/data/clavis.sqlite3` on a volume.
 - `/health/live` answers if the process is up. `/health/ready` also checks the database.
 
@@ -86,7 +87,15 @@ docker exec -i clavis-api .venv/bin/python - < backend/app/commands/list_subject
 
 Locally, run `uv run python -m app.commands.list_subjects` in `backend/` with `DATABASE_PATH` pointing at the database.
 
-Then set `AUTH_ADAPTER=firebase` and `FIREBASE_PROJECT_ID` in `.env.production` and deploy. Host tokens stop working at that point, `scripts/run_production.sh` included.
+Then set `AUTH_ADAPTER=firebase`, `FIREBASE_PROJECT_ID` and `ACCOUNT_EVENTS_SECRET` in `.env.production` and deploy. Host tokens stop working at that point, `scripts/run_production.sh` included.
+
+## Account events
+
+NUmer calls `POST /internal/v1/account-events` when an account is deleted. The endpoint takes no user token and is left out of the API description. It accepts only a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET`, at most five minutes from server time, and answers 204. A missing or wrong signature gets 401, and an unset secret gets 503. NUmer retries anything but a 2xx for 72 hours.
+
+`account.deleted` for the issuer of `FIREBASE_PROJECT_ID` releases the student's confirmed bookings that have not started, deletes their remembered requests and weekly limit, and replaces their subject on every booking with `deleted-account`. `account.disabled` and events for another issuer change nothing. A deletion for another issuer also logs a warning with the event id, which usually means `FIREBASE_PROJECT_ID` is wrong. NUmer does not resend an acknowledged event. All of it happens in one transaction.
+
+What is kept: the bookings with their slot, status and timestamps under `deleted-account`, and the ids of handled events with the time each was handled, which makes a retry harmless. Backups taken before the deletion still hold the subject until `BACKUP_KEEP` newer copies replace them. Restoring one brings the subject back, and NUmer does not resend a delivered event.
 
 ## CI and deployment
 
@@ -103,13 +112,29 @@ A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a se
 | `DEPLOY_PATH` | secret | `/home/deploy/clavis/repo` |
 | `CLAVIS_API_DOMAIN` | variable | `clavis.anxchywl.dev` |
 
-`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, starts it, and waits for `/health/ready` over HTTPS. If any step fails, it restores the previous image. Preflight refuses a dirty tree, development tokens, a development clock, API docs, an adapter other than `host` or `firebase`, a `host` setup missing its issuer or key, a `firebase` setup missing its project id, or a missing backup directory.
+`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, starts it, and waits for `/health/ready` over HTTPS. If any step fails, it restores the previous image. Preflight refuses a dirty tree, development tokens, a development clock, API docs, an adapter other than `host` or `firebase`, a `host` setup missing its issuer or key, a `firebase` setup missing its project id or account events secret, or a missing backup directory.
 
 The host keeps `.env.production` next to the checkout, readable only by `deploy`. With the `host` adapter there is no separate host app yet, so the token issuer is this service's own HS256 secret, generated on the host and stored only in that file. When a real host app exists, move to RS256 and keep only its public key here.
 
 Another project's Caddy owns ports 80 and 443 on the host. The service joins that proxy's network and publishes no port. Its site block lives in the wished repository's `infra/caddy/Caddyfile.production` and proxies to `clavis-api:8000`.
 
 The container runs as uid 10001 on a read-only root file system. The volume is its only writable path. `clavis-backup` takes an online SQLite backup once a day into `/var/backups/clavis` on the host, keeps the newest `BACKUP_KEEP` copies, and checks each copy's integrity. To restore one, stop `clavis-api`, copy the file over `/data/clavis.sqlite3` in the `clavis_clavis-data` volume, and start it again. The backups stay on the same disk, so they cover mistakes, not a lost host.
+
+The service refuses a database written by a newer schema. Schema 2 added the handled event ids, so an older image cannot open a database that schema 2 has migrated. If the deployment that introduces schema 2 fails after the migration, the automatic rollback of `deploy.sh` starts an image that crash-loops.
+
+Take a backup right before deploying that release:
+
+```sh
+docker exec clavis-backup sh -c '.venv/bin/python -m app.infrastructure.store.backup --keep "$BACKUP_KEEP"'
+```
+
+The migration only adds a table, so recovery is to stop the service, lower the version, and start the older image again. The command uses the image of the stopped container, which has Python and runs as the owner of the volume:
+
+```sh
+docker stop clavis-api
+docker run --rm --network none -v clavis_clavis-data:/data "$(docker inspect --format '{{.Config.Image}}' clavis-api)" .venv/bin/python -c "import sqlite3; db = sqlite3.connect('/data/clavis.sqlite3'); db.execute('PRAGMA user_version = 1'); db.close()"
+docker start clavis-api clavis-backup
+```
 
 The service is one process with one connection. A second replica needs a shared database first.
 
