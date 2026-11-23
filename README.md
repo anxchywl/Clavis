@@ -4,17 +4,16 @@ A booking app for the NU Piano Room (Block D6, Room 055). Students see the
 week's one-hour slots, book up to two a week, and release a slot they cannot
 use.
 
-> **Work in progress.** The app and its backend run, and the booking rules are
-> enforced on the server. The backend can verify NUmer's Firebase sign-in, but
-> the standalone app has no sign-in and uses development tokens.
-> [Limits](#limits) says more.
+NUmer hosts the Piano Room feature with Firebase sign-in. The backend enforces
+booking rules with server time. The standalone app is a debug demo with sample
+data and an optional development backend.
 
 ## Features
 
 - A week at a glance: seven days in one row, with a mark on the days you have
   booked
-- Thirteen slots a day from 09:00 to 22:00, with taken slots shown only as
-  unavailable
+- Thirteen slots a day from 09:00 to 22:00, with other students' slots shown
+  only as unavailable
 - Booking and releasing from a bottom sheet, each confirmed before it counts
 - Weekly booking limit, with swipe navigation between weeks
 - Booking for next week opens on Sunday from 21:00 to 22:00, Almaty time
@@ -38,32 +37,9 @@ cd ../piano_room_app && flutter pub get && flutter run
 Add `--dart-define=PIANO_LOCALE=ru` or `kk` to change the language, and
 `--dart-define=PIANO_SCENARIO=conflict` to load another sample case.
 
-Against the backend:
-
-```bash
-cp .env.example .env    # then set the two development tokens
-uv sync --project backend --extra dev
-uv run --project backend uvicorn app.main:create_app --factory --app-dir backend --reload --port 8000
-```
-
-```bash
-cd piano_room_app && flutter run --dart-define=PIANO_BACKEND=remote \
-  --dart-define=PIANO_API_BASE_URL=http://127.0.0.1:8000 \
-  --dart-define=PIANO_ACCESS_TOKEN=<token> --dart-define=PIANO_STUDENT_ID=student-a
-```
-
-Against production, with a 12-hour token the server issues over SSH:
-
-```bash
-./scripts/run_production.sh
-```
-
-```bash
-./scripts/verify.sh    # the backend and app checks, tests and coverage floors
-```
-
-Settings, sample cases and deployment are in
-[docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md).
+Run `./scripts/verify.sh` for backend and Flutter checks, tests, and coverage
+floors. [Development and verification](docs/INFRASTRUCTURE.md) covers settings,
+sample cases, and the local backend.
 
 ## Structure
 
@@ -89,10 +65,8 @@ Settings, sample cases and deployment are in
 
 ## Limits
 
-- **No sign-in in the app.** The backend verifies host tokens or NUmer's
-  Firebase ID tokens, but the standalone app obtains neither, so it uses
-  development tokens. The access list and `@nu.edu.kz` accounts are not
-  checked.
+- **Room eligibility.** The access list and university email domain are room
+  rules without an app or backend check.
 - **One server process.** Bookings live in one SQLite file. That is enough for
   one room, but a second replica would need a shared database.
 - **No operator screen.** Attendance and penalties go through the operator

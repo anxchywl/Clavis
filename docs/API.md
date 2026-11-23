@@ -4,22 +4,22 @@ The backend in `backend/` is a FastAPI service. `HttpPianoRoomRepository` is the
 
 ## Envelope
 
-Every response is JSON. A success is `{"data": ..., "meta": {"request_id", "server_time"}}`. A failure is `{"error": {"code", "message", "request_id", "details"?}}`.
+Booking and operator responses use JSON. A successful student response is `{"data": ..., "meta": {"request_id", "server_time"}}`. A failure is `{"error": {"code", "message", "request_id", "details"?}}`. Operator and health successes omit `server_time`. The account events endpoint returns an empty 204 on success.
 
-The client chooses its message from `code` alone. It never shows `message`, which is for logs and tools.
+The client maps known error codes to localized messages and uses HTTP status for fallback. The API’s `message` is for tools, and the client leaves it out of the UI.
 
 Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the form `2026-09-21T04:00:00.000Z`. Dates such as `monday` are `YYYY-MM-DD` in Asia/Almaty.
 
 ## Authentication
 
-Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. It never reads a student, quota, role, or time from the request.
+Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. Student requests use the token's subject. Operator requests can name a target subject and supply a weekly limit. Authorization comes from the token, and time checks use the server clock.
 
-- `AUTH_ADAPTER=host` verifies a JWT from the host: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
-- `AUTH_ADAPTER=firebase` takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Revocation is not checked, so a token and its roles stay valid until it expires, at most an hour after it was issued.
+- The legacy `AUTH_ADAPTER=host` mode remains available in production. It verifies a JWT from the configured issuer: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
+- NUmer production selects `AUTH_ADAPTER=firebase`. It takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Revocation is not checked, so a token and its roles stay valid until it expires, at most an hour after it was issued.
 - When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
 - Bookings, booking requests, and weekly limits are keyed on the bare subject, with no issuer. That holds only while a deployment trusts one issuer. Changing the adapter or the project leaves existing rows under the old subjects.
 - `AUTH_ADAPTER=development` accepts two fixed tokens, one student and one operator. Startup refuses it in production.
-- With no issuer and key, the host adapter rejects every token.
+- If the issuer or signing key is missing, the host adapter rejects every token.
 
 ## Student endpoints
 
@@ -28,7 +28,7 @@ Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifie
 | `GET /api/v1/clock` | Returns the server time as `data.now` |
 | `GET /api/v1/weeks/{monday}` | Returns the week: window, quota, seven days of thirteen slots, and the student's own bookings |
 | `POST /api/v1/bookings` | Books `{"slotId"}`. Needs `Idempotency-Key`. Returns `201`, or `200` with `Idempotent-Replayed: true` on a retry |
-| `POST /api/v1/bookings/{id}/release` | Releases the student's own booking. Repeating it returns `200` |
+| `POST /api/v1/bookings/{booking_id}/release` | Releases the student's own booking. Repeating it returns `200` |
 
 A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` is set only on `own`. Another student's name, subject, and booking id are never returned.
 
@@ -37,7 +37,7 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | Method and path | Does |
 |---|---|
 | `GET /api/v1/operator/weeks/{monday}/bookings` | Lists every booking that week, with its subject |
-| `POST /api/v1/operator/bookings/{id}/attendance` | Records `completed`, `dropped`, or `no_show` once the slot has started |
+| `POST /api/v1/operator/bookings/{booking_id}/attendance` | Records `completed`, `dropped`, or `no_show` once the slot has started |
 | `PUT /api/v1/operator/students/{subject}/weekly-limit` | Sets a student's limit from 0 to 2 |
 
 ## Error codes
@@ -63,9 +63,9 @@ A connection failure, a timeout, or a 502, 503 or 504 counts as offline. Another
 
 ## How a booking is committed
 
-A booking runs in one SQLite write transaction (`BEGIN IMMEDIATE`). It checks, in this order: the idempotency key, the slot's place in the grid, past start, booking window, whether the slot is taken, then quota. After that it inserts the booking and records the key.
+The service parses the slot against the grid before opening a SQLite write transaction (`BEGIN IMMEDIATE`). Inside the transaction it checks for an idempotent replay before validating the start time, booking window, slot availability, and quota. Then it inserts the booking and records the key.
 
-A partial unique index allows only one booking per slot that is not released, so a double booking fails even if a check above it is wrong. The key is stored with the student and slot, so a retry returns the first booking, and a reused key for another slot is refused.
+A partial unique index allows only one non-released booking per slot, so a double booking fails even if a check above it is wrong. The key is stored with the student and slot, so a retry returns the first booking, and a reused key for another slot is refused.
 
 Server time decides every rule. The client learns the offset from `meta.server_time` and uses it only to move the UI between responses.
 
@@ -73,7 +73,7 @@ Server time decides every rule. The client learns the offset from `meta.server_t
 
 The client:
 
-- keeps tokens out of the feature and out of logs
+- awaits the host token provider for each HTTP attempt and keeps tokens out of feature state and logs
 - validates each returned week before showing it
 - sends one request id per slot and reuses it after an unclear failure
 - maps codes to localized text and never shows server text
@@ -85,4 +85,4 @@ These are safeguards. The server is the authority.
 
 The Android main manifest requests no permissions. Debug and profile manifests request internet for Flutter tooling. A release build that talks to the backend needs internet added by the production host.
 
-The standalone host is a demo. `kDebugMode` blocks access in profile and release builds. A production host must provide a verified session and must not import `piano_room_development.dart`.
+The standalone host is a demo. `kDebugMode` blocks access in profile and release builds. A production host must provide a verified session and uses the public feature and remote entry points.
