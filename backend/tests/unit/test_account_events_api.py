@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.application.booking_service import BookingService
+from app.application.booking_service import BookingOutcome, BookingService
 from app.config import Settings
 from app.domain.schedule import Booking
 from app.main import create_app
@@ -21,6 +21,7 @@ from tests.conftest import (
     FIREBASE_PROJECT,
     OTHER_UID,
     STUDENT_UID,
+    almaty,
     bearer,
     firebase_env,
     firebase_keys,
@@ -94,9 +95,13 @@ def _book(client: TestClient, hour: int, key: str, uid: str = STUDENT_UID) -> st
     return booking_id
 
 
-def _stored(client: TestClient, booking_id: str) -> tuple[str, str]:
+def _service(client: TestClient) -> BookingService:
     service: BookingService = client.app.state.booking_service  # type: ignore[attr-defined]
-    with service._store.read() as tx:  # noqa: SLF001
+    return service
+
+
+def _stored(client: TestClient, booking_id: str) -> tuple[str, str]:
+    with _service(client)._store.read() as tx:  # noqa: SLF001
         booking: Booking | None = tx.booking(booking_id)
     assert booking is not None
     return booking.subject, booking.status.value
@@ -117,12 +122,77 @@ def test_a_deleted_account_releases_and_anonymises_its_bookings(
 
 
 def test_a_repeated_event_changes_nothing(events_client: TestClient) -> None:
+    mine = _book(events_client, 10, "request-key-0001")
     assert _send(events_client, _body()).status_code == 204
-    later = _book(events_client, 10, "request-key-0001")
+    later = _book(events_client, 10, "request-key-0002", OTHER_UID)
 
     assert _send(events_client, _body()).status_code == 204
 
-    assert _stored(events_client, later) == (STUDENT_UID, "confirmed")
+    assert _stored(events_client, mine) == ("deleted-account", "released")
+    assert _stored(events_client, later) == (OTHER_UID, "confirmed")
+
+
+def test_a_token_issued_before_deletion_cannot_book(events_client: TestClient) -> None:
+    headers = {**bearer(firebase_token()), "Idempotency-Key": "request-key-0001"}
+    assert _send(events_client, _body()).status_code == 204
+
+    response = events_client.post(
+        "/api/v1/bookings",
+        json={"slotId": slot(21, 10)},
+        headers=headers,
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "token_invalid"
+    with _service(events_client)._store.read() as tx:  # noqa: SLF001
+        assert not tx.bookings_between(almaty(21, 10), almaty(21, 11))
+        assert tx.remembered(STUDENT_UID, "request-key-0001") is None
+
+
+def test_a_deletion_can_finish_before_an_in_flight_booking_writes(
+    events_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = _service(events_client)
+    book = service.book
+
+    async def book_after_deletion(
+        *, subject: str, slot: str, idempotency_key: str
+    ) -> BookingOutcome:
+        await service.forget_account(event_id=f"deleted_{subject}", subject=subject)
+        return await book(subject=subject, slot=slot, idempotency_key=idempotency_key)
+
+    monkeypatch.setattr(service, "book", book_after_deletion)
+
+    response = events_client.post(
+        "/api/v1/bookings",
+        json={"slotId": slot(21, 10)},
+        headers={**bearer(firebase_token()), "Idempotency-Key": "request-key-0001"},
+    )
+
+    assert response.status_code == 401
+    with service._store.read() as tx:  # noqa: SLF001
+        assert not tx.bookings_between(almaty(21, 10), almaty(21, 11))
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/clock"),
+        ("GET", "/api/v1/weeks/2026-09-21"),
+        ("POST", "/api/v1/bookings/some-booking/release"),
+        ("GET", "/api/v1/operator/weeks/2026-09-21/bookings"),
+    ],
+)
+def test_a_deleted_account_cannot_sign_in(
+    events_client: TestClient, method: str, path: str
+) -> None:
+    headers = bearer(firebase_token(numer_roles=["clavis:operator"]))
+    assert _send(events_client, _body()).status_code == 204
+
+    response = events_client.request(method, path, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "token_invalid"
 
 
 @pytest.mark.parametrize(
@@ -164,40 +234,41 @@ def test_a_stale_signature_is_refused(events_client: TestClient) -> None:
     assert _stored(events_client, mine) == (STUDENT_UID, "confirmed")
 
 
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {"type": "account.disabled"},
-        {"issuer": "https://securetoken.google.com/another-project"},
-    ],
-)
-def test_other_events_are_acknowledged_without_a_change(
+def test_a_disabled_account_event_is_acknowledged_without_a_change(
     events_client: TestClient,
-    overrides: dict[str, str],
 ) -> None:
     mine = _book(events_client, 10, "request-key-0001")
+    event_id = f"disabled_{STUDENT_UID}"
 
-    response = _send(events_client, _body(**overrides))
+    response = _send(events_client, _body(id=event_id, type="account.disabled"))
 
     assert response.status_code == 204
     assert _stored(events_client, mine) == (STUDENT_UID, "confirmed")
-    # the id is now handled, so reusing it cannot delete anything
-    assert _send(events_client, _body()).status_code == 204
-    assert _stored(events_client, mine) == (STUDENT_UID, "confirmed")
+    with _service(events_client)._store.read() as tx:  # noqa: SLF001
+        assert tx.was_processed(event_id)
 
 
-def test_a_deletion_for_another_issuer_logs_only_the_event_id(
+def test_a_deletion_for_another_issuer_can_be_retried(
     events_client: TestClient,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    body = _body(id="event-1", issuer="https://securetoken.google.com/another")
+    mine = _book(events_client, 10, "request-key-0001")
+    body = _body(issuer="https://securetoken.google.com/another")
 
-    assert _send(events_client, body).status_code == 204
+    response = _send(events_client, body)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "account_event_issuer_mismatch"
+    assert _stored(events_client, mine) == (STUDENT_UID, "confirmed")
+    with _service(events_client)._store.read() as tx:  # noqa: SLF001
+        assert not tx.was_processed(f"deleted_{STUDENT_UID}")
 
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert [r.getMessage() for r in warnings] == [
-        "account deletion ignored for another issuer: event-1"
+        f"account deletion ignored for another issuer: deleted_{STUDENT_UID}"
     ]
+    assert _send(events_client, _body()).status_code == 204
+    assert _stored(events_client, mine) == ("deleted-account", "released")
 
 
 @pytest.mark.parametrize("event_type", ["account.deleted", "account.disabled"])
@@ -206,7 +277,8 @@ def test_expected_events_log_no_warning(
     caplog: pytest.LogCaptureFixture,
     event_type: str,
 ) -> None:
-    assert _send(events_client, _body(type=event_type)).status_code == 204
+    event_id = f"{event_type.removeprefix('account.')}_{STUDENT_UID}"
+    assert _send(events_client, _body(id=event_id, type=event_type)).status_code == 204
 
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
@@ -235,7 +307,7 @@ def test_a_failure_inside_the_transaction_asks_for_a_retry(
     events_client: TestClient,
 ) -> None:
     mine = _book(events_client, 10, "request-key-0001")
-    service: BookingService = events_client.app.state.booking_service  # type: ignore[attr-defined]
+    service = _service(events_client)
     database = service._store._db  # type: ignore[attr-defined]  # noqa: SLF001
     database.execute(
         "CREATE TRIGGER refuse BEFORE INSERT ON processed_account_events "

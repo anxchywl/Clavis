@@ -5,8 +5,13 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import uuid4
 
-from app.application.ports import BookingStore, Clock, RememberedRequest
-from app.domain.errors import ValidationError
+from app.application.ports import (
+    BookingStore,
+    BookingTransaction,
+    Clock,
+    RememberedRequest,
+)
+from app.domain.errors import UnauthorizedError, ValidationError
 from app.domain.schedule import (
     Booking,
     BookingNotFoundError,
@@ -38,6 +43,20 @@ class BookingService:
     def now(self) -> datetime:
         return self._clock.now()
 
+    async def require_active_account(self, subject: str) -> None:
+        await asyncio.to_thread(self._require_active_account, subject)
+
+    def _require_active_account(self, subject: str) -> None:
+        with self._store.read() as tx:
+            self._require_not_deleted(tx, subject)
+
+    @staticmethod
+    def _require_not_deleted(tx: BookingTransaction, subject: str) -> None:
+        if tx.was_processed(f"deleted_{subject}"):
+            raise UnauthorizedError(
+                "token_invalid", "The authentication token is not valid."
+            )
+
     async def week(self, *, subject: str, monday: date) -> Week:
         return await asyncio.to_thread(self._week, subject, monday)
 
@@ -65,8 +84,10 @@ class BookingService:
         return await asyncio.to_thread(self._book, subject, slot, idempotency_key)
 
     def _book(self, subject: str, slot: str, key: str) -> BookingOutcome:
-        start = self._policy.parse_slot(slot)
         with self._store.write() as tx:
+            # a deletion must either clean up this booking or prevent it
+            self._require_not_deleted(tx, subject)
+            start = self._policy.parse_slot(slot)
             previous = tx.remembered(subject, key)
             if previous is not None:
                 # a retry is the same request, so a key reused for another

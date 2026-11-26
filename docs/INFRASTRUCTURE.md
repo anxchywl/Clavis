@@ -89,9 +89,11 @@ Then set `AUTH_ADAPTER=firebase`, `FIREBASE_PROJECT_ID` and `ACCOUNT_EVENTS_SECR
 
 ## Account events
 
-NUmer calls `POST /internal/v1/account-events` when an account is deleted. The endpoint takes no user token and is left out of the API description. It accepts only a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET`, at most five minutes from server time, and answers 204. A missing or wrong signature gets 401, and an unset secret gets 503. NUmer retries anything but a 2xx for 72 hours.
+NUmer calls `POST /internal/v1/account-events` when an account is deleted. The endpoint takes no user token and is left out of the API description. It requires a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET`, at most five minutes from server time. A handled event gets 204, a missing or wrong signature gets 401, and an unset secret gets 503. NUmer retries non-2xx responses for up to 72 hours and alerts on delivery failure.
 
-`account.deleted` for the issuer of `FIREBASE_PROJECT_ID` releases the student's confirmed bookings whose start is at or after server time, deletes their remembered requests and weekly limit, and replaces their subject on every booking with `deleted-account`. `account.disabled` and deletion events for another issuer are acknowledged and recorded without changing booking data. A deletion for another issuer also logs a warning with the event id, which usually means `FIREBASE_PROJECT_ID` is wrong. NUmer does not resend an acknowledged event. All of it happens in one transaction.
+`account.deleted` for the issuer of `FIREBASE_PROJECT_ID` releases the student's confirmed bookings whose start is at or after server time, deletes their remembered requests and weekly limit, and replaces their subject on every booking with `deleted-account`. The cleanup and the processed event record share one transaction. An `account.disabled` event is acknowledged and recorded without changing booking data.
+
+Authenticated requests look up `deleted_<uid>` by event id and return 401 if the deletion was processed, even while the token still verifies. Booking creation checks inside its write transaction so it cannot recreate a booking under a deleted UID. A deletion for another issuer returns 503, logs a warning containing only the event id, and leaves the event queued in NUmer for retry.
 
 The store keeps the booking rows under `deleted-account`, including their slots and past attendance, and updates their modification timestamps. It records handled event ids and times so retries are harmless. Backups taken before the deletion still hold the subject until `BACKUP_KEEP` newer copies replace them. Restoring one brings the subject back, and NUmer does not resend a delivered event.
 

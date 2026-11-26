@@ -41,12 +41,14 @@ async def account_events(request: Request) -> None:
         ) from error
 
     service: BookingService = request.app.state.booking_service
-    issuer = f"{FIREBASE_ISSUER_PREFIX}{settings.firebase_project_id}"
-    deletion = event.type == "account.deleted"
-    if deletion and event.issuer == issuer:
-        await service.forget_account(event_id=event.id, subject=event.subject)
+    if event.type == "account.disabled":
+        await service.acknowledge_event(event.id)
         return
-    if deletion:
-        # a wrong project id would otherwise drop every deletion unnoticed
+    project_id = settings.firebase_project_id
+    if not project_id or event.issuer != f"{FIREBASE_ISSUER_PREFIX}{project_id}":
         logger.warning("account deletion ignored for another issuer: %s", event.id)
-    await service.acknowledge_event(event.id)
+        raise ServiceUnavailableError(
+            "account_event_issuer_mismatch",
+            "The account event issuer does not match this service.",
+        )
+    await service.forget_account(event_id=event.id, subject=event.subject)

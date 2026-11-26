@@ -47,6 +47,8 @@ deliveries and is idempotent on event id. A matching `account.deleted` event rel
 confirmed slots whose start is at or after server time, deletes remembered booking
 requests and the weekly limit, and replaces the subject on all booking rows with
 `deleted-account`. It keeps the booking records and processed event ids.
+Authenticated requests reject subjects whose `deleted_<uid>` event was processed.
+A deletion for another issuer returns 503 and stays pending in NUmer.
 `account.disabled` is acknowledged and recorded only.
 
 ## Conventions

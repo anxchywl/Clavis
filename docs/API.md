@@ -15,7 +15,7 @@ Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the for
 Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. Student requests use the token's subject. Operator requests can name a target subject and supply a weekly limit. Authorization comes from the token, and time checks use the server clock.
 
 - The legacy `AUTH_ADAPTER=host` mode remains available in production. It verifies a JWT from the configured issuer: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
-- NUmer production selects `AUTH_ADAPTER=firebase`. It takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Revocation is not checked, so a token and its roles stay valid until it expires, at most an hour after it was issued.
+- NUmer production selects `AUTH_ADAPTER=firebase`. It takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Firebase token revocation is not checked remotely. A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
 - When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
 - Bookings, booking requests, and weekly limits are keyed on the bare subject, with no issuer. That holds only while a deployment trusts one issuer. Changing the adapter or the project leaves existing rows under the old subjects.
 - `AUTH_ADAPTER=development` accepts two fixed tokens, one student and one operator. Startup refuses it in production.
@@ -63,7 +63,7 @@ A connection failure, a timeout, or a 502, 503 or 504 counts as offline. Another
 
 ## How a booking is committed
 
-The service parses the slot against the grid before opening a SQLite write transaction (`BEGIN IMMEDIATE`). Inside the transaction it checks for an idempotent replay before validating the start time, booking window, slot availability, and quota. Then it inserts the booking and records the key.
+The service opens a SQLite write transaction (`BEGIN IMMEDIATE`), checks the account, and parses the slot against the grid. It checks for an idempotent replay before validating the start time, booking window, slot availability, and quota. Then it inserts the booking and records the key.
 
 A partial unique index allows only one non-released booking per slot, so a double booking fails even if a check above it is wrong. The key is stored with the student and slot, so a retry returns the first booking, and a reused key for another slot is refused.
 
