@@ -46,9 +46,9 @@ async def account_events(request: Request) -> None:
         return
     project_id = settings.firebase_project_id
     if not project_id or event.issuer != f"{FIREBASE_ISSUER_PREFIX}{project_id}":
-        logger.warning("account deletion ignored for another issuer: %s", event.id)
+        logger.warning("account deletion left pending for another issuer: %s", event.id)
         raise ServiceUnavailableError(
-            "account_event_issuer_mismatch",
+            "account_events_issuer_mismatch",
             "The account event issuer does not match this service.",
         )
     await service.forget_account(event_id=event.id, subject=event.subject)

@@ -38,7 +38,7 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 |---|---|
 | `GET /api/v1/operator/weeks/{monday}/bookings` | Lists every booking that week, with its subject |
 | `POST /api/v1/operator/bookings/{booking_id}/attendance` | Records `completed`, `dropped`, or `no_show` once the slot has started |
-| `PUT /api/v1/operator/students/{subject}/weekly-limit` | Sets a student's limit from 0 to 2 |
+| `PUT /api/v1/operator/students/{subject}/weekly-limit` | Sets a student's limit from 0 to 2. Returns `404` with `student_not_found` for a deleted student |
 
 ## Error codes
 

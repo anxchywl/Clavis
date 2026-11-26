@@ -149,6 +149,24 @@ def test_a_token_issued_before_deletion_cannot_book(events_client: TestClient) -
         assert tx.remembered(STUDENT_UID, "request-key-0001") is None
 
 
+def test_an_operator_cannot_set_the_limit_for_a_deleted_student(
+    events_client: TestClient,
+) -> None:
+    path = f"/api/v1/operator/students/{STUDENT_UID}/weekly-limit"
+    headers = bearer(firebase_token(OTHER_UID, numer_roles=["clavis:operator"]))
+    assert (
+        events_client.put(path, json={"limit": 1}, headers=headers).status_code == 200
+    )
+    assert _send(events_client, _body()).status_code == 204
+
+    response = events_client.put(path, json={"limit": 2}, headers=headers)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "student_not_found"
+    with _service(events_client)._store.read() as tx:  # noqa: SLF001
+        assert tx.weekly_limit(STUDENT_UID) is None
+
+
 def test_a_deletion_can_finish_before_an_in_flight_booking_writes(
     events_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -258,14 +276,14 @@ def test_a_deletion_for_another_issuer_can_be_retried(
     response = _send(events_client, body)
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "account_event_issuer_mismatch"
+    assert response.json()["error"]["code"] == "account_events_issuer_mismatch"
     assert _stored(events_client, mine) == (STUDENT_UID, "confirmed")
     with _service(events_client)._store.read() as tx:  # noqa: SLF001
         assert not tx.was_processed(f"deleted_{STUDENT_UID}")
 
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert [r.getMessage() for r in warnings] == [
-        f"account deletion ignored for another issuer: deleted_{STUDENT_UID}"
+        f"account deletion left pending for another issuer: deleted_{STUDENT_UID}"
     ]
     assert _send(events_client, _body()).status_code == 204
     assert _stored(events_client, mine) == ("deleted-account", "released")

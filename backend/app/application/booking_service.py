@@ -11,7 +11,7 @@ from app.application.ports import (
     Clock,
     RememberedRequest,
 )
-from app.domain.errors import UnauthorizedError, ValidationError
+from app.domain.errors import NotFoundError, UnauthorizedError, ValidationError
 from app.domain.schedule import (
     Booking,
     BookingNotFoundError,
@@ -51,11 +51,16 @@ class BookingService:
             self._require_not_deleted(tx, subject)
 
     @staticmethod
-    def _require_not_deleted(tx: BookingTransaction, subject: str) -> None:
-        if tx.was_processed(f"deleted_{subject}"):
-            raise UnauthorizedError(
-                "token_invalid", "The authentication token is not valid."
-            )
+    def _require_not_deleted(
+        tx: BookingTransaction, subject: str, *, operator_target: bool = False
+    ) -> None:
+        if not tx.was_processed(f"deleted_{subject}"):
+            return
+        if operator_target:
+            raise NotFoundError("student_not_found", "No such student.")
+        raise UnauthorizedError(
+            "token_invalid", "The authentication token is not valid."
+        )
 
     async def week(self, *, subject: str, monday: date) -> Week:
         return await asyncio.to_thread(self._week, subject, monday)
@@ -187,6 +192,7 @@ class BookingService:
                 "The weekly limit is out of range.",
             )
         with self._store.write() as tx:
+            self._require_not_deleted(tx, subject, operator_target=True)
             tx.set_weekly_limit(subject, limit)
         return limit
 
