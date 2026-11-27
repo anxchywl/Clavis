@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
+
+from app.infrastructure.store.offsite_backup import OffsiteBackupError, copy_offsite
 
 PREFIX = "clavis-"
 SUFFIX = ".sqlite3"
@@ -39,18 +42,26 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--directory", type=Path, default=Path("/backups"))
     parser.add_argument("--keep", type=int, default=14)
     parser.add_argument("--if-exists", action="store_true")
+    parser.add_argument("--offsite", choices=("daily", "pre-deploy"))
     arguments = parser.parse_args(argv)
     if arguments.keep < 1:
         parser.error("--keep must be at least 1")
     if arguments.if_exists and not arguments.database.exists():
         return
+    now = datetime.now(UTC)
     target = back_up(
-        arguments.database,
-        arguments.directory,
-        keep=arguments.keep,
-        now=datetime.now(UTC),
+        arguments.database, arguments.directory, keep=arguments.keep, now=now
     )
     print(f"backup written: {target.name}")
+    if arguments.offsite:
+        try:
+            key = copy_offsite(target, kind=arguments.offsite, now=now)
+        except OffsiteBackupError as error:
+            print(f"BACKUP OFFSITE FAILED: {error}", file=sys.stderr)
+        except OSError:
+            print("BACKUP OFFSITE FAILED: backup files unavailable", file=sys.stderr)
+        else:
+            print(f"BACKUP OFFSITE OK: {key}")
 
 
 if __name__ == "__main__":  # pragma: no cover

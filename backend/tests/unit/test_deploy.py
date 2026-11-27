@@ -60,6 +60,7 @@ elif command == "run" and "app.infrastructure.store.backup" in args:
     if os.environ["TEST_DEPLOY_FAIL_BACKUP"] == "yes":
         sys.exit(1)
     flags = args[args.index("app.infrastructure.store.backup") + 1:]
+    (directory / "backup-flags").write_text("\\n".join(flags))
     target = directory / flags[flags.index("--directory") + 1].removeprefix("/backups/")
     flags[flags.index("--directory") + 1] = str(target)
     sys.exit(subprocess.call(
@@ -132,6 +133,7 @@ exit 22
     monkeypatch.setenv("TEST_DEPLOY_RUNNING", "yes")
     monkeypatch.setenv("TEST_DEPLOY_FIREBASE", "yes")
     monkeypatch.setenv("TEST_DEPLOY_FAIL_BACKUP", "no")
+    monkeypatch.setenv("BACKUP_AGE_RECIPIENT", "")
     database = tmp_path / "clavis.sqlite3"
     SqliteBookingStore(str(database)).close()
     with closing(sqlite3.connect(database)) as connection, connection:
@@ -174,6 +176,9 @@ def test_deploy_takes_an_online_backup_before_starting_the_new_image(
 
     assert result.returncode == 0, result.stderr
     assert (deployment / "events").read_text().splitlines() == ["backup", "start new"]
+    flags = (deployment / "backup-flags").read_text().splitlines()
+    assert flags[flags.index("--offsite") + 1] == "pre-deploy"
+    assert "BACKUP OFFSITE FAILED: BACKUP_AGE_RECIPIENT" in result.stderr
     (backup,) = (deployment / "pre-deploy").glob("*.sqlite3")
     with closing(sqlite3.connect(backup)) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (1,)

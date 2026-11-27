@@ -54,7 +54,8 @@ print(SCHEMA_VERSION if hasattr(AuthAdapter, "firebase") else "no-firebase")
 fi
 
 backup_keep=$(sed -n 's/^BACKUP_KEEP=//p' "$env_file" | head -1)
-set -- --directory /backups/pre-deploy --keep "${BACKUP_KEEP:-${backup_keep:-14}}"
+set -- --directory /backups/pre-deploy --offsite pre-deploy \
+  --keep "${BACKUP_KEEP:-${backup_keep:-14}}"
 if [ -z "$previous_image" ]; then
   set -- "$@" --if-exists
 fi

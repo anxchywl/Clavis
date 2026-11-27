@@ -29,6 +29,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # the same directory as the builder, the virtual environment holds absolute paths
 WORKDIR /app
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends age awscli \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=builder /app/.venv ./.venv
 COPY backend/pyproject.toml backend/uv.lock ./
 COPY backend/app ./app
