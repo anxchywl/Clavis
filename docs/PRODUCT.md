@@ -36,4 +36,4 @@ All visible and semantic text is available in English, Russian, and Kazakh. Date
 
 The sample mode runs at 20 September 2026 at 21:15 in Almaty. It also includes offline, conflict, empty, closed, upcoming, penalty, dropped, and no-show scenarios. Its quota and penalties are only fixtures.
 
-The backend stores bookings, attendance, and limits, and enforces every rule above with server time. It still depends on a host that issues verified tokens. There is no operator screen, email verification, access-list check, or group notification yet.
+The backend stores bookings, attendance, and limits, and enforces every rule above with server time. It still depends on tokens issued elsewhere: by a host, or by NUmer's Firebase sign-in, which also requires a verified email. There is no operator screen, access-list check, `@nu.edu.kz` check, or group notification yet.
