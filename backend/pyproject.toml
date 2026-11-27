@@ -9,6 +9,7 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "pyjwt[crypto]>=2.10",
+    "numer-identity",
     # the slim image ships no zoneinfo database of its own
     "tzdata>=2024.1",
 ]
@@ -23,6 +24,9 @@ dev = [
     "mypy>=1.13",
     "bandit>=1.8",
 ]
+
+[tool.uv.sources]
+numer-identity = { git = "https://github.com/anxchywl/NUmer", subdirectory = "backend/numer_identity", tag = "identity-v0.1.0" }
 
 [tool.ruff]
 line-length = 88
