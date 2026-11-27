@@ -7,7 +7,6 @@ repo_dir=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 env_file=${ENV_FILE:-$repo_dir/.env.production}
 deploy_ref=${DEPLOY_REF:-$(git -C "$repo_dir" rev-parse --verify HEAD)}
 image="clavis-backend:$deploy_ref"
-compose="docker compose --env-file $env_file -f $repo_dir/docker/docker-compose.production.yml"
 
 # a host already running another project's caddy on 80/443 fronts clavis
 # through that proxy instead of publishing a port of its own
@@ -19,11 +18,12 @@ if [ -z "$target" ]; then
     target=dedicated
   fi
 fi
-if [ "$target" = "shared-host" ]; then
-  compose="$compose -f $repo_dir/docker/docker-compose.shared-host.yml"
-fi
-
-previous_image=$($compose ps -q clavis-api | xargs -r docker inspect --format '{{.Config.Image}}')
+compose() {
+  if [ "$target" = "shared-host" ]; then
+    set -- -f "$repo_dir/docker/docker-compose.shared-host.yml" "$@"
+  fi
+  docker compose --env-file "$env_file" -f "$repo_dir/docker/docker-compose.production.yml" "$@"
+}
 
 DEPLOYMENT_TARGET=$target ENV_FILE=$env_file "$repo_dir/deploy/preflight.sh"
 
@@ -38,20 +38,65 @@ if ! DOCKER_CONFIG=$build_config docker build --pull --tag "$image" \
 fi
 rm -rf "$build_config"
 
+previous_container=$(compose ps -aq clavis-api)
+previous_image=
+if [ -n "$previous_container" ]; then
+  previous_image=$(docker inspect --format '{{.Config.Image}}' "$previous_container")
+  previous_schema=$(docker run --rm --network none --entrypoint .venv/bin/python \
+    "$previous_image" -c 'from app.infrastructure.store.sqlite import SCHEMA_VERSION; print(SCHEMA_VERSION)')
+  case "$previous_schema" in
+    ''|*[!0-9]*) echo "could not determine previous SQLite schema version" >&2; exit 1 ;;
+  esac
+fi
+
+backup_keep=$(sed -n 's/^BACKUP_KEEP=//p' "$env_file" | head -1)
+set -- --directory /backups/pre-deploy --keep "${BACKUP_KEEP:-${backup_keep:-14}}"
+if [ -z "$previous_image" ]; then
+  set -- "$@" --if-exists
+fi
+BACKEND_IMAGE=$image compose run --rm --no-deps -T --entrypoint .venv/bin/python \
+  clavis-backup -m app.infrastructure.store.backup "$@"
+
+reset_schema() {
+  BACKEND_IMAGE=$image compose run --rm --no-deps -T --entrypoint .venv/bin/python \
+    clavis-backup -c '
+import sqlite3
+import sys
+from contextlib import closing
+
+path, target = sys.argv[1], int(sys.argv[2])
+with closing(sqlite3.connect(f"file:{path}?mode=rw", uri=True)) as db, db:
+    db.execute("BEGIN IMMEDIATE")
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if (version, target) == (2, 1):
+        db.execute("PRAGMA user_version = 1")
+    elif version > target:
+        raise SystemExit(f"unsupported SQLite downgrade: {version} to {target}")
+' /data/clavis.sqlite3 "$previous_schema"
+}
+
 rollback() {
   status=$?
+  trap - EXIT
+  trap '' INT TERM
   if [ "$status" -ne 0 ] && [ -n "$previous_image" ]; then
     echo "deployment failed; restoring previous backend image" >&2
-    BACKEND_IMAGE=$previous_image $compose up -d --no-deps clavis-api
+    if ! BACKEND_IMAGE=$image compose stop clavis-api ||
+      ! reset_schema ||
+      ! BACKEND_IMAGE=$previous_image compose up -d --no-deps clavis-api; then
+      echo "automatic rollback failed; inspect the pre-deploy backup before recovery" >&2
+    fi
   fi
   exit "$status"
 }
-trap rollback EXIT INT TERM
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-BACKEND_IMAGE=$image $compose up -d --remove-orphans
+BACKEND_IMAGE=$image compose up -d --remove-orphans
 
 attempt=0
-until curl --fail --silent --show-error --max-time 8 \
+until curl --fail --silent --max-time 8 \
   "https://$(sed -n 's/^CLAVIS_API_DOMAIN=//p' "$env_file" | head -1)/health/ready" >/dev/null; do
   attempt=$((attempt + 1))
   [ "$attempt" -lt 30 ] || exit 1

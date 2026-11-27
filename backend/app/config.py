@@ -34,7 +34,7 @@ class Settings(BaseSettings):
         default=AppEnvironment.production,
         alias="APP_ENV",
     )
-    auth_adapter: AuthAdapter = Field(default=AuthAdapter.host, alias="AUTH_ADAPTER")
+    auth_adapter: AuthAdapter = Field(alias="AUTH_ADAPTER")
 
     development_auth_token: SecretStr | None = Field(
         default=None,
@@ -113,6 +113,11 @@ class Settings(BaseSettings):
         min_length=1,
         max_length=64,
     )
+    firebase_verified_email_domain: str = Field(
+        default="nu.edu.kz",
+        alias="FIREBASE_VERIFIED_EMAIL_DOMAIN",
+        min_length=1,
+    )
 
     # shared with numer, which signs the account events it sends here
     account_events_secret: SecretStr | None = Field(
@@ -176,9 +181,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def guard_development_features(self) -> Settings:
         production = self.environment == AppEnvironment.production
+        if production and self.auth_adapter != AuthAdapter.firebase:
+            raise ValueError(
+                f"{self.auth_adapter} authentication cannot run in production"
+            )
         if self.auth_adapter == AuthAdapter.development:
-            if production:
-                raise ValueError("development authentication cannot run in production")
             if self.development_auth_token is None:
                 raise ValueError(
                     "DEVELOPMENT_AUTH_TOKEN is required for development authentication"

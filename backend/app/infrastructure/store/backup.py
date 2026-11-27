@@ -38,9 +38,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--database", type=Path, default=Path("/data/clavis.sqlite3"))
     parser.add_argument("--directory", type=Path, default=Path("/backups"))
     parser.add_argument("--keep", type=int, default=14)
+    parser.add_argument("--if-exists", action="store_true")
     arguments = parser.parse_args(argv)
     if arguments.keep < 1:
         parser.error("--keep must be at least 1")
+    if arguments.if_exists and not arguments.database.exists():
+        return
     target = back_up(
         arguments.database,
         arguments.directory,

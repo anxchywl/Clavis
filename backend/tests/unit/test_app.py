@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.config import AppEnvironment
 from app.domain.errors import NotFoundError
 from app.main import create_app
-from tests.conftest import settings
+from tests.conftest import firebase_env, settings
 
 probe = APIRouter()
 
@@ -63,7 +63,15 @@ def test_api_responses_are_not_cached(client: TestClient) -> None:
 def test_hsts_only_in_production(client: TestClient) -> None:
     assert "Strict-Transport-Security" not in client.get("/health/live").headers
     with TestClient(
-        create_app(settings(APP_ENV=AppEnvironment.production)),
+        create_app(
+            settings(
+                **firebase_env(
+                    APP_ENV=AppEnvironment.production,
+                    DEVELOPMENT_CLOCK=None,
+                    ACCOUNT_EVENTS_SECRET="test-account-events-secret",
+                )
+            )
+        ),
         raise_server_exceptions=False,
     ) as production:
         headers = production.get("/health/live").headers

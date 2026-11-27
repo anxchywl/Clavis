@@ -95,6 +95,19 @@ async def test_host_resolver_accepts_a_token_the_issuer_signed(
     assert identity.is_operator is False
 
 
+@pytest.mark.parametrize("audience", [None, ""])
+async def test_host_resolver_rejects_tokens_without_an_expected_audience(
+    host_settings: Settings,
+    host_signing_key: rsa.RSAPrivateKey,
+    audience: str | None,
+) -> None:
+    resolver = create_principal_resolver(
+        host_settings.model_copy(update={"host_jwt_audience": audience})
+    )
+    with pytest.raises(UnauthorizedError):
+        await resolver.resolve(_token(host_signing_key, audience="another-service"))
+
+
 async def test_host_resolver_rejects_a_foreign_signature(
     host_settings: Settings,
     host_foreign_key: rsa.RSAPrivateKey,
@@ -203,6 +216,7 @@ async def test_host_resolver_verifies_a_shared_secret_token(
     secret = "a" * 32
     configured = settings(
         HOST_JWT_ISSUER=HOST_ISSUER,
+        HOST_JWT_AUDIENCE=HOST_AUDIENCE,
         HOST_JWT_ALGORITHM="HS256",
         HOST_JWT_SECRET=secret,
     )
@@ -211,6 +225,7 @@ async def test_host_resolver_verifies_a_shared_secret_token(
         {
             "sub": "student-7",
             "iss": HOST_ISSUER,
+            "aud": HOST_AUDIENCE,
             "exp": datetime.now(UTC) + timedelta(seconds=300),
         },
         secret,

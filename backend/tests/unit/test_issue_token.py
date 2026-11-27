@@ -6,7 +6,7 @@ import jwt
 import pytest
 
 from app.commands.issue_token import issue, main
-from app.config import Settings
+from app.config import AppEnvironment, Settings
 from app.infrastructure.auth import create_principal_resolver
 from tests.conftest import HOST_AUDIENCE, HOST_ISSUER, settings
 
@@ -16,6 +16,7 @@ NOW = datetime.now(UTC)
 
 def _host(**overrides: object) -> Settings:
     values: dict[str, object] = {
+        "APP_ENV": AppEnvironment.development,
         "HOST_JWT_ISSUER": HOST_ISSUER,
         "HOST_JWT_AUDIENCE": HOST_AUDIENCE,
         "HOST_JWT_ALGORITHM": "HS256",
@@ -48,10 +49,16 @@ def test_a_token_expires_when_it_says() -> None:
     assert claims["exp"] - claims["iat"] == 2 * 3600
 
 
+def test_the_issuer_refuses_production_even_with_legacy_credentials() -> None:
+    configured = _host().model_copy(update={"environment": AppEnvironment.production})
+    with pytest.raises(ValueError, match="development"):
+        issue(configured, subject="student-a", hours=1, now=NOW)
+
+
 @pytest.mark.parametrize(
     ("configured", "arguments", "message"),
     [
-        (settings(), {}, "not configured"),
+        (settings(APP_ENV=AppEnvironment.development), {}, "not configured"),
         (_host(), {"subject": "has spaces"}, "valid student id"),
         (_host(), {"subject": "a;rm -rf"}, "valid student id"),
         (_host(), {"hours": 0}, "between 1 and 24"),

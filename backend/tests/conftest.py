@@ -23,6 +23,7 @@ ALMATY = ZoneInfo("Asia/Almaty")
 
 BASE_ENV: dict[str, object] = {
     "APP_ENV": AppEnvironment.test,
+    "AUTH_ADAPTER": AuthAdapter.host,
     "DATABASE_PATH": ":memory:",
 }
 
@@ -134,7 +135,12 @@ def firebase_keys() -> StaticKeySource:
 
 
 def firebase_claims(uid: str = STUDENT_UID, **overrides: object) -> dict[str, object]:
-    return valid_claims(FIREBASE_PROJECT, uid, time.time(), **overrides)
+    return valid_claims(
+        FIREBASE_PROJECT,
+        uid,
+        time.time(),
+        **{"email": "student@nu.edu.kz", **overrides},
+    )
 
 
 def firebase_token(uid: str = STUDENT_UID, **overrides: object) -> str:

@@ -59,6 +59,33 @@ async def test_a_valid_token_identifies_the_firebase_user() -> None:
 
 
 @pytest.mark.parametrize(
+    "email",
+    ["student@gmail.com", "student@evilnu.edu.kz", "student@nu.edu.kz.example", None],
+)
+def test_only_campus_users_can_access_booking_routes(email: str | None) -> None:
+    app = create_app(settings(**firebase_env()), firebase_key_source=firebase_keys())
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/v1/clock",
+            headers=bearer(
+                firebase_token(email=email, numer_roles=["clavis:operator"])
+            ),
+        )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "token_invalid"
+
+
+async def test_the_campus_email_domain_is_configurable_and_case_insensitive() -> None:
+    configured = resolver(FIREBASE_VERIFIED_EMAIL_DOMAIN="campus.example")
+    identity = await configured.resolve(firebase_token(email="student@CAMPUS.EXAMPLE"))
+    assert identity.external_subject == STUDENT_UID
+
+    with pytest.raises(UnauthorizedError):
+        await configured.resolve(firebase_token(email="student@nu.edu.kz"))
+
+
+@pytest.mark.parametrize(
     "token",
     [
         pytest.param(firebase_token(aud="another-project"), id="wrong audience"),

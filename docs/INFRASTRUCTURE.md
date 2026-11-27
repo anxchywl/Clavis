@@ -52,16 +52,14 @@ backend default. Use only disposable local tokens in this demo.
 
 ## Production sign-in
 
-Open Piano Room inside NUmer to use Firebase sign-in. The standalone token script
-was for the legacy JWT adapter and cannot authenticate against the Firebase adapter.
+Open Piano Room inside NUmer and sign in with a verified campus email.
 
 ## Settings
 
 The service reads its settings from the environment. `.env.example` lists them with comments. The main rules:
 
-- `APP_ENV` defaults to `production`, which refuses the development adapter, `DEVELOPMENT_CLOCK`, API docs, and plain HTTP origins. Wildcard CORS is refused in every environment.
-- NUmer production selects `AUTH_ADAPTER=firebase`. The code still defaults to the legacy `host` adapter. The `development` adapter is for local use. The Firebase adapter needs `FIREBASE_PROJECT_ID`. `FIREBASE_ROLES_CLAIM` and `FIREBASE_OPERATOR_ROLE` default to `numer_roles` and `clavis:operator`. [API.md](API.md) describes what each adapter accepts.
-- `ACCOUNT_EVENTS_SECRET` verifies [account events](#account-events). Production with the `firebase` adapter refuses to start without it.
+- `APP_ENV` defaults to `production`, which refuses `DEVELOPMENT_CLOCK`, API docs, and plain HTTP origins. Wildcard CORS is refused in every environment.
+- Set `AUTH_ADAPTER` explicitly. Production requires `firebase`, `FIREBASE_PROJECT_ID`, and `ACCOUNT_EVENTS_SECRET` for [account events](#account-events). [API.md](API.md) describes the adapters, campus email domain, and role settings.
 - `DATABASE_PATH` points at one SQLite file. In the container it is clavis.sqlite3 on the data volume.
 - `/health/live` answers if the process is up. `/health/ready` also checks the database.
 
@@ -101,7 +99,7 @@ The store keeps the booking rows under `deleted-account`, including their slots 
 
 CI runs on pushes to `main` and on pull requests. Change filters gate the backend, Flutter, and deployment jobs. CI checks the backend (format, lint, types, bandit, tests with a 90 percent floor) and the Flutter packages (format, analyze, tests, 85 percent feature floor). It also builds a debug APK and shellchecks the deploy scripts. It validates both production compose shapes, builds the image, and scans the full history with gitleaks and the backend and standalone app lockfiles with osv-scanner. Actions are pinned to commit SHAs. `backend/tests/unit/test_ci_policy.py` fails the build if a pin, a permission block, a scan, or a deployment guard is removed.
 
-A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a secret is missing or CI has not passed on that exact commit. It connects over SSH with a pinned host key and runs `deploy/deploy.sh` in the checkout on the host. Then it checks `/health/ready` from outside. Running the workflow by hand with an older commit is the rollback.
+A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a secret is missing or CI has not passed on that exact commit. It connects over SSH with a pinned host key and runs `deploy/deploy.sh` in the checkout on the host. Then it checks `/health/ready` from outside. The owner can run the workflow with an older tested commit if that version supports the live database schema.
 
 | Name | Kind, in the `production` environment | Value |
 |---|---|---|
@@ -112,29 +110,17 @@ A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a se
 | `DEPLOY_PATH` | secret | checkout path on the server |
 | `CLAVIS_API_DOMAIN` | variable | deployment domain |
 
-`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, starts it, and waits for `/health/ready` over HTTPS. If startup or readiness fails after the build, it restores the previous API image when one exists. Preflight refuses a dirty tree, development tokens, a development clock, API docs, an adapter other than `host` or `firebase`, a `host` setup missing its issuer or key, a `firebase` setup missing its project id or account events secret, or a missing backup directory.
+`deploy/deploy.sh` runs `deploy/preflight.sh`, builds the image for the commit, takes a pre-deploy backup, starts the release, and waits for `/health/ready` over HTTPS. Preflight checks the Firebase production settings, the clean checkout, and ownership of the backup directory. It also rejects development tokens, a development clock, and enabled API docs.
 
-Keep the production environment file at the checkout root with access limited to the deploy user. For the legacy host adapter, preflight requires an issuer and signing key. NUmer uses Firebase sign-in.
+Copy `deploy/production.env.example` to `.env.production` at the checkout root and limit access to the deploy user. Fill in the Firebase project id and account events secret before deploying.
 
 In shared-host mode, Clavis joins the existing reverse proxy network and publishes no port. The Wished repository owns the proxy configuration.
 
 The container runs as uid 10001 on a read-only root file system. The data volume is its only persistent writable mount. A temporary file system is also mounted for scratch files. `clavis-backup` takes an online SQLite backup once a day into the host backup directory, keeps the newest `BACKUP_KEEP` copies, and checks each copy's integrity. To restore one, stop `clavis-api`, copy the file over clavis.sqlite3 in the `clavis_clavis-data` volume, and start it again. The backups stay on the same disk, so they cover mistakes, not a lost host.
 
-The service refuses a database written by a newer schema. Schema 2 added the handled event ids, so an older image cannot open a database that schema 2 has migrated. If the deployment that introduces schema 2 fails after the migration, the automatic rollback of `deploy.sh` starts an image that crash-loops.
+Before Compose replaces the API, the deploy script uses SQLite's online backup API. It writes an integrity-checked copy to `/var/backups/clavis/pre-deploy` and keeps the newest `BACKUP_KEEP` copies in that directory. A failed backup aborts the deployment. A first deployment with an empty volume skips the copy.
 
-Take a backup right before deploying that release:
-
-```sh
-docker exec clavis-backup sh -c '.venv/bin/python -m app.infrastructure.store.backup --keep "$BACKUP_KEEP"'
-```
-
-The migration only adds a table, so recovery is to stop the service, lower the version, and start the older image again. The command uses the image of the stopped container, which has Python and runs as the owner of the volume:
-
-```sh
-docker stop clavis-api
-docker run --rm --network none -v clavis_clavis-data:/data "$(docker inspect --format '{{.Config.Image}}' clavis-api)" .venv/bin/python -c "import sqlite3; db = sqlite3.connect('/data/clavis.sqlite3'); db.execute('PRAGMA user_version = 1'); db.close()"
-docker start clavis-api clavis-backup
-```
+If startup or readiness fails and a previous API image exists, the script stops the API and checks the live database against the schema version declared by that image. It resets `PRAGMA user_version` from 2 to 1 before starting a schema 1 image. Schema 2 only added the handled account events table, so the table and any writes made since the backup stay in the live database. A database already supported by the previous image needs no version change. For any other downgrade, rollback stops with an error and leaves the pre-deploy copy available for recovery.
 
 The service is one process with one connection. A second replica needs a shared database first.
 

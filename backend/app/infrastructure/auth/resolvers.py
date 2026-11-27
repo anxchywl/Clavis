@@ -35,11 +35,12 @@ class HostPrincipalResolver:
         key = settings.host_jwt_public_key or (
             secret.get_secret_value() if secret is not None else None
         )
-        if not issuer or not key:
+        audience = settings.host_jwt_audience
+        if not issuer or not key or not audience:
             raise ValueError("host authentication is not configured")
         self._issuer = issuer
         self._key = key
-        self._audience = settings.host_jwt_audience
+        self._audience = audience
         self._algorithm = settings.host_jwt_algorithm.upper()
         self._subject_claim = settings.host_subject_claim
         self._operator_claim = settings.host_operator_claim
@@ -49,22 +50,15 @@ class HostPrincipalResolver:
         if not token:
             raise UnauthorizedError("token_missing", "Authentication is required.")
 
-        options: dict[str, Any] = {"require": ["exp", "iss"]}
-        decode: dict[str, Any] = {
-            "algorithms": [self._algorithm],
-            "issuer": self._issuer,
-            "options": options,
-        }
-        # pyjwt rejects a token carrying aud when the verifier passes none, so
-        # the claim is only enforced once an audience has been agreed
-        if self._audience:
-            decode["audience"] = self._audience
-            options["require"].append("aud")
-        else:
-            options["verify_aud"] = False
-
         try:
-            claims = jwt.decode(token, self._key, **decode)
+            claims = jwt.decode(
+                token,
+                self._key,
+                algorithms=[self._algorithm],
+                issuer=self._issuer,
+                audience=self._audience,
+                options={"require": ["exp", "iss", "aud"]},
+            )
         except jwt.InvalidTokenError as error:
             raise UnauthorizedError(
                 "token_invalid",
@@ -131,9 +125,16 @@ class DevelopmentPrincipalResolver:
 
 
 class FirebasePrincipalResolver:
-    def __init__(self, verifier: FirebaseVerifier, *, operator_role: str) -> None:
+    def __init__(
+        self,
+        verifier: FirebaseVerifier,
+        *,
+        operator_role: str,
+        verified_email_domain: str,
+    ) -> None:
         self._verifier = verifier
         self._operator_role = operator_role
+        self._verified_suffix = f"@{verified_email_domain.lower()}"
 
     async def resolve(self, token: str) -> ExternalIdentity:
         try:
@@ -148,6 +149,13 @@ class FirebasePrincipalResolver:
                 "identity_unavailable",
                 "Sign-in cannot be verified right now.",
             ) from error
+        if claims.email is None or not claims.email.lower().endswith(
+            self._verified_suffix
+        ):
+            raise UnauthorizedError(
+                "token_invalid",
+                "A verified campus email is required.",
+            )
         return ExternalIdentity(
             external_issuer=claims.issuer,
             external_subject=claims.uid,
@@ -181,6 +189,7 @@ def create_firebase_resolver(
     resolver = FirebasePrincipalResolver(
         verifier,
         operator_role=settings.firebase_operator_role,
+        verified_email_domain=settings.firebase_verified_email_domain,
     )
     return resolver, close
 
@@ -190,6 +199,6 @@ def create_principal_resolver(settings: Settings) -> TokenIdentityResolver:
         raise ValueError("the firebase resolver needs create_firebase_resolver")
     if settings.auth_adapter == AuthAdapter.development:
         return DevelopmentPrincipalResolver(settings)
-    if settings.host_auth_configured:
+    if settings.host_auth_configured and settings.host_jwt_audience:
         return HostPrincipalResolver(settings)
     return UnavailableHostPrincipalResolver()

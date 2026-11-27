@@ -14,12 +14,12 @@ Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the for
 
 Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. Student requests use the token's subject. Operator requests can name a target subject and supply a weekly limit. Authorization comes from the token, and time checks use the server clock.
 
-- The legacy `AUTH_ADAPTER=host` mode remains available in production. It verifies a JWT from the configured issuer: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
-- NUmer production selects `AUTH_ADAPTER=firebase`. It takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Firebase token revocation is not checked remotely. A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
+- Production requires `AUTH_ADAPTER=firebase`. The `numer_identity` library checks the RS256 signature against Google's public certificates, the issuer and audience of `FIREBASE_PROJECT_ID`, the token's timestamps, verified email, and sign-in provider. Student and operator access both require an email in `FIREBASE_VERIFIED_EMAIL_DOMAIN` (default `nu.edu.kz`, matched case-insensitively). An ineligible token gets `401 token_invalid`.
+- The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
+- Outside production, the legacy `AUTH_ADAPTER=host` mode verifies a JWT against the configured issuer, expiry, audience, and signing key. The host resolver rejects every token if the issuer, audience, or key is missing. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
 - When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
 - Bookings, booking requests, and weekly limits are keyed on the bare subject, with no issuer. That holds only while a deployment trusts one issuer. Changing the adapter or the project leaves existing rows under the old subjects.
 - `AUTH_ADAPTER=development` accepts two fixed tokens, one student and one operator. Startup refuses it in production.
-- If the issuer or signing key is missing, the host adapter rejects every token.
 
 ## Student endpoints
 
