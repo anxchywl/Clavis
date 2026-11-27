@@ -94,6 +94,27 @@ void main() {
     await tester.pump();
   }
 
+  for (final (locale, message) in [
+    ('en', 'Sign in with a verified @nu.edu.kz email.'),
+    ('ru', 'Войдите с подтверждённой почтой @nu.edu.kz.'),
+    ('kk', 'Расталған @nu.edu.kz поштасымен кіріңіз.'),
+  ]) {
+    testWidgets('a campus account refusal is explained in $locale', (
+      tester,
+    ) async {
+      final repo = SwitchableRepository(testRepository(p))
+        ..loadFailure = const PianoRoomFailure(
+          PianoRoomFailureCode.campusAccountRequired,
+        );
+
+      await tester.pumpWidget(host(repo, locale: Locale(locale)));
+      await tester.pumpAndSettle();
+
+      expect(find.text(message), findsOneWidget);
+      await stop(tester);
+    });
+  }
+
   testWidgets('initial skeleton is decorative with one loading announcement', (
     tester,
   ) async {

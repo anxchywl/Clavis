@@ -1,6 +1,4 @@
 #!/bin/sh
-# builds the current revision and replaces the running service with it,
-# restoring the previous image if anything below fails
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
@@ -38,13 +36,19 @@ if ! DOCKER_CONFIG=$build_config docker build --pull --tag "$image" \
 fi
 rm -rf "$build_config"
 
-previous_container=$(compose ps -aq clavis-api)
+previous_container=$(compose ps -q clavis-api)
 previous_image=
 if [ -n "$previous_container" ]; then
   previous_image=$(docker inspect --format '{{.Config.Image}}' "$previous_container")
   previous_schema=$(docker run --rm --network none --entrypoint .venv/bin/python \
-    "$previous_image" -c 'from app.infrastructure.store.sqlite import SCHEMA_VERSION; print(SCHEMA_VERSION)')
+    "$previous_image" -c '
+from app.config import AuthAdapter
+from app.infrastructure.store.sqlite import SCHEMA_VERSION
+
+print(SCHEMA_VERSION if hasattr(AuthAdapter, "firebase") else "no-firebase")
+')
   case "$previous_schema" in
+    no-firebase) ;;
     ''|*[!0-9]*) echo "could not determine previous SQLite schema version" >&2; exit 1 ;;
   esac
 fi
@@ -79,10 +83,17 @@ rollback() {
   status=$?
   trap - EXIT
   trap '' INT TERM
-  if [ "$status" -ne 0 ] && [ -n "$previous_image" ]; then
+  if [ "$status" -eq 0 ] || [ -z "$previous_image" ]; then
+    exit "$status"
+  fi
+
+  if ! BACKEND_IMAGE=$image compose stop clavis-api; then
+    echo "automatic rollback failed to stop the backend. Inspect the pre-deploy backup before recovery" >&2
+  elif [ "$previous_schema" = "no-firebase" ]; then
+    echo "automatic rollback skipped because the previous backend image does not support Firebase" >&2
+  else
     echo "deployment failed; restoring previous backend image" >&2
-    if ! BACKEND_IMAGE=$image compose stop clavis-api ||
-      ! reset_schema ||
+    if ! reset_schema ||
       ! BACKEND_IMAGE=$previous_image compose up -d --no-deps clavis-api; then
       echo "automatic rollback failed; inspect the pre-deploy backup before recovery" >&2
     fi
@@ -96,7 +107,7 @@ trap 'exit 143' TERM
 BACKEND_IMAGE=$image compose up -d --remove-orphans
 
 attempt=0
-until curl --fail --silent --max-time 8 \
+until curl --fail --silent --show-error --max-time 8 \
   "https://$(sed -n 's/^CLAVIS_API_DOMAIN=//p' "$env_file" | head -1)/health/ready" >/dev/null; do
   attempt=$((attempt + 1))
   [ "$attempt" -lt 30 ] || exit 1

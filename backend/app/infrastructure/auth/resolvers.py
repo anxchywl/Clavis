@@ -15,7 +15,7 @@ from numer_identity import (
 
 from app.config import AuthAdapter, Settings
 from app.domain.auth import AccountStatus, ExternalIdentity, TokenIdentityResolver
-from app.domain.errors import ServiceUnavailableError, UnauthorizedError
+from app.domain.errors import ForbiddenError, ServiceUnavailableError, UnauthorizedError
 
 
 # rejects every token on purpose, replace it rather than fall back to development
@@ -125,16 +125,9 @@ class DevelopmentPrincipalResolver:
 
 
 class FirebasePrincipalResolver:
-    def __init__(
-        self,
-        verifier: FirebaseVerifier,
-        *,
-        operator_role: str,
-        verified_email_domain: str,
-    ) -> None:
+    def __init__(self, verifier: FirebaseVerifier, *, operator_role: str) -> None:
         self._verifier = verifier
         self._operator_role = operator_role
-        self._verified_suffix = f"@{verified_email_domain.lower()}"
 
     async def resolve(self, token: str) -> ExternalIdentity:
         try:
@@ -149,12 +142,11 @@ class FirebasePrincipalResolver:
                 "identity_unavailable",
                 "Sign-in cannot be verified right now.",
             ) from error
-        if claims.email is None or not claims.email.lower().endswith(
-            self._verified_suffix
-        ):
-            raise UnauthorizedError(
-                "token_invalid",
-                "A verified campus email is required.",
+        local_part, _, domain = (claims.email or "").partition("@")
+        if not local_part or domain.lower() != "nu.edu.kz":
+            raise ForbiddenError(
+                "campus_account_required",
+                "A verified @nu.edu.kz email is required.",
             )
         return ExternalIdentity(
             external_issuer=claims.issuer,
@@ -187,9 +179,7 @@ def create_firebase_resolver(
         roles_claim=settings.firebase_roles_claim,
     )
     resolver = FirebasePrincipalResolver(
-        verifier,
-        operator_role=settings.firebase_operator_role,
-        verified_email_domain=settings.firebase_verified_email_domain,
+        verifier, operator_role=settings.firebase_operator_role
     )
     return resolver, close
 

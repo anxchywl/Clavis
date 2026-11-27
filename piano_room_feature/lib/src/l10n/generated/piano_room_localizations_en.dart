@@ -186,6 +186,10 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
   String get deadlineError => 'The release deadline has passed.';
 
   @override
+  String get campusAccountRequired =>
+      'Sign in with a verified @nu.edu.kz email.';
+
+  @override
   String get genericError =>
       'This action is unavailable. Refresh the schedule and try again.';
 

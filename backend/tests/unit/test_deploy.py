@@ -18,7 +18,9 @@ import os
 import sqlite3
 import subprocess
 import sys
+from enum import StrEnum
 from pathlib import Path
+from types import SimpleNamespace
 
 directory = Path(os.environ["TEST_DEPLOY_DIR"])
 database = directory / "clavis.sqlite3"
@@ -38,12 +40,19 @@ def current_version(db):
     return db.execute("PRAGMA user_version").fetchone()[0]
 
 if command == "ps":
-    if previous:
+    if previous and (os.environ["TEST_DEPLOY_RUNNING"] == "yes" or "-aq" in args):
         print("old-container")
 elif command == "inspect":
     print("clavis-backend:old")
 elif args[0] == "run":
-    print("1")
+    adapters = {"host": "host", "development": "development"}
+    if os.environ["TEST_DEPLOY_FIREBASE"] == "yes":
+        adapters["firebase"] = "firebase"
+    sys.modules["app.config"] = SimpleNamespace(
+        AuthAdapter=StrEnum("AuthAdapter", adapters)
+    )
+    sys.modules["app.infrastructure.store.sqlite"] = SimpleNamespace(SCHEMA_VERSION=1)
+    exec(args[args.index("-c") + 1])
 elif command == "build":
     pass
 elif command == "run" and "app.infrastructure.store.backup" in args:
@@ -96,7 +105,16 @@ def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "git": "#!/bin/sh\nexit 0\n",
         "stat": "#!/bin/sh\necho 10001\n",
         "sleep": "#!/bin/sh\nexit 0\n",
-        "curl": '#!/bin/sh\ntest "$TEST_DEPLOY_READY" = yes\n',
+        "curl": """#!/bin/sh
+test "$TEST_DEPLOY_READY" = yes && exit 0
+for arg; do
+    if [ "$arg" = "--show-error" ]; then
+        echo "curl: readiness request failed" >&2
+        break
+    fi
+done
+exit 22
+""",
     }
     for name, script in commands.items():
         executable = tmp_path / name
@@ -111,6 +129,8 @@ def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("TEST_DEPLOY_READY", "no")
     monkeypatch.setenv("TEST_DEPLOY_VERSION", "2")
     monkeypatch.setenv("TEST_DEPLOY_PREVIOUS", "yes")
+    monkeypatch.setenv("TEST_DEPLOY_RUNNING", "yes")
+    monkeypatch.setenv("TEST_DEPLOY_FIREBASE", "yes")
     monkeypatch.setenv("TEST_DEPLOY_FAIL_BACKUP", "no")
     database = tmp_path / "clavis.sqlite3"
     SqliteBookingStore(str(database)).close()
@@ -209,6 +229,40 @@ def test_rollback_refuses_an_unknown_downgrade(
     ]
     with closing(sqlite3.connect(deployment / "clavis.sqlite3")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (3,)
+
+
+def test_rollback_refuses_a_host_only_image(
+    deployment: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_DEPLOY_FIREBASE", "no")
+
+    result = run_script("deploy")
+
+    assert result.returncode == 1
+    assert (deployment / "events").read_text().splitlines() == [
+        "backup",
+        "start new",
+        "stop",
+    ]
+    assert "previous backend image does not support Firebase" in result.stderr
+    with closing(sqlite3.connect(deployment / "clavis.sqlite3")) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+
+
+def test_failed_deploy_does_not_restore_a_stopped_container(
+    deployment: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_DEPLOY_RUNNING", "no")
+
+    assert run_script("deploy").returncode == 1
+    assert (deployment / "events").read_text().splitlines() == ["backup", "start new"]
+
+
+def test_failed_readiness_reports_curl_errors(deployment: Path) -> None:
+    result = run_script("deploy")
+
+    assert result.returncode == 1
+    assert "curl: readiness request failed" in result.stderr
 
 
 def test_first_deploy_can_start_without_a_database(

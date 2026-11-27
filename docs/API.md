@@ -14,7 +14,7 @@ Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the for
 
 Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. Student requests use the token's subject. Operator requests can name a target subject and supply a weekly limit. Authorization comes from the token, and time checks use the server clock.
 
-- Production requires `AUTH_ADAPTER=firebase`. The `numer_identity` library checks the RS256 signature against Google's public certificates, the issuer and audience of `FIREBASE_PROJECT_ID`, the token's timestamps, verified email, and sign-in provider. Student and operator access both require an email in `FIREBASE_VERIFIED_EMAIL_DOMAIN` (default `nu.edu.kz`, matched case-insensitively). An ineligible token gets `401 token_invalid`.
+- Production requires `AUTH_ADAPTER=firebase`. The `numer_identity` library checks the RS256 signature against Google's public certificates, the issuer and audience of `FIREBASE_PROJECT_ID`, the token's timestamps, verified email, and sign-in provider. Tokens that fail those checks get `401 token_invalid`. Student and operator access both require a verified `@nu.edu.kz` email, matched case-insensitively. A valid token without a campus email gets `403 campus_account_required`.
 - The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
 - Outside production, the legacy `AUTH_ADAPTER=host` mode verifies a JWT against the configured issuer, expiry, audience, and signing key. The host resolver rejects every token if the issuer, audience, or key is missing. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
 - When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
@@ -53,6 +53,7 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | `slot_invalid`, `week_invalid`, `idempotency_key_invalid`, `idempotency_key_reused`, `request_validation_failed` | 422 | invalidRequest |
 | `booking_not_found` | 404 | unavailable |
 | `token_missing`, `token_invalid`, `host_auth_unconfigured` | 401 | unavailable |
+| `campus_account_required` | 403 | campusAccountRequired |
 | `operator_required`, `account_suspended` | 403 | unavailable |
 | `attendance_too_early`, `attendance_invalid`, `weekly_limit_invalid` | 409, 422 | operator only |
 | `request_body_too_large` | 413 | unavailable |

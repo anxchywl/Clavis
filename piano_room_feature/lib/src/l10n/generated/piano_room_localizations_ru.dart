@@ -190,6 +190,10 @@ class PianoRoomLocalizationsRu extends PianoRoomLocalizations {
   String get deadlineError => 'Срок отмены прошёл.';
 
   @override
+  String get campusAccountRequired =>
+      'Войдите с подтверждённой почтой @nu.edu.kz.';
+
+  @override
   String get genericError =>
       'Действие недоступно. Обновите расписание и повторите попытку.';
 

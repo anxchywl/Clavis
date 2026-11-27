@@ -345,6 +345,17 @@ void main() {
       expect(expiries, 1);
     });
 
+    test('a campus account refusal does not renew the session', () async {
+      client.handler = (_) => error(403, 'campus_account_required');
+      await expectLater(
+        renewing(renewed: true).loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.campusAccountRequired)),
+      );
+      expect(tokens, 1);
+      expect(client.sent, hasLength(1));
+      expect(expiries, 0);
+    });
+
     test('a second refusal fails without asking again', () async {
       client.handler = (_) => error(401, 'token_invalid');
       await expectLater(

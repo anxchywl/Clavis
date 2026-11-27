@@ -184,6 +184,10 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
   String get deadlineError => 'Бас тарту мерзімі өтті.';
 
   @override
+  String get campusAccountRequired =>
+      'Расталған @nu.edu.kz поштасымен кіріңіз.';
+
+  @override
   String get genericError =>
       'Бұл әрекет қолжетімсіз. Кестені жаңартып, қайталап көріңіз.';
 

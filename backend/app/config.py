@@ -113,11 +113,6 @@ class Settings(BaseSettings):
         min_length=1,
         max_length=64,
     )
-    firebase_verified_email_domain: str = Field(
-        default="nu.edu.kz",
-        alias="FIREBASE_VERIFIED_EMAIL_DOMAIN",
-        min_length=1,
-    )
 
     # shared with numer, which signs the account events it sends here
     account_events_secret: SecretStr | None = Field(

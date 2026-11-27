@@ -99,7 +99,7 @@ The store keeps the booking rows under `deleted-account`, including their slots 
 
 CI runs on pushes to `main` and on pull requests. Change filters gate the backend, Flutter, and deployment jobs. CI checks the backend (format, lint, types, bandit, tests with a 90 percent floor) and the Flutter packages (format, analyze, tests, 85 percent feature floor). It also builds a debug APK and shellchecks the deploy scripts. It validates both production compose shapes, builds the image, and scans the full history with gitleaks and the backend and standalone app lockfiles with osv-scanner. Actions are pinned to commit SHAs. `backend/tests/unit/test_ci_policy.py` fails the build if a pin, a permission block, a scan, or a deployment guard is removed.
 
-A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a secret is missing or CI has not passed on that exact commit. It connects over SSH with a pinned host key and runs `deploy/deploy.sh` in the checkout on the host. Then it checks `/health/ready` from outside. The owner can run the workflow with an older tested commit if that version supports the live database schema.
+A tag matching `v*.*.*` deploys. `Deploy` stops before touching anything if a secret is missing or CI has not passed on that exact commit. It connects over SSH with a pinned host key and runs `deploy/deploy.sh` in the checkout on the host. Then it checks `/health/ready` from outside. The owner can run the workflow with an older tested commit that supports Firebase and the live database schema.
 
 | Name | Kind, in the `production` environment | Value |
 |---|---|---|
@@ -120,7 +120,9 @@ The container runs as uid 10001 on a read-only root file system. The data volume
 
 Before Compose replaces the API, the deploy script uses SQLite's online backup API. It writes an integrity-checked copy to `/var/backups/clavis/pre-deploy` and keeps the newest `BACKUP_KEEP` copies in that directory. A failed backup aborts the deployment. A first deployment with an empty volume skips the copy.
 
-If startup or readiness fails and a previous API image exists, the script stops the API and checks the live database against the schema version declared by that image. It resets `PRAGMA user_version` from 2 to 1 before starting a schema 1 image. Schema 2 only added the handled account events table, so the table and any writes made since the backup stay in the live database. A database already supported by the previous image needs no version change. For any other downgrade, rollback stops with an error and leaves the pre-deploy copy available for recovery.
+Automatic rollback reuses the production environment file, so the previous API image must support Firebase and its container must have been running before deployment. The script checks Firebase support in the image itself. If startup or readiness fails during the upgrade from a host-only image such as v0.1.x, the script stops the failed release and leaves the live schema and pre-deploy backup available for recovery. Recover with a tested Firebase image that supports the live schema.
+
+For a Firebase-capable previous image, rollback stops the API and checks the live database against that image's schema version. It resets `PRAGMA user_version` from 2 to 1 before starting a schema 1 image. Schema 2 only added the handled account events table, so the table and any writes made since the backup stay in the live database. A database already supported by the previous image needs no version change. For any other downgrade, rollback stops with an error and leaves the pre-deploy copy available for recovery.
 
 The service is one process with one connection. A second replica needs a shared database first.
 

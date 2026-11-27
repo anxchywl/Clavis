@@ -154,6 +154,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     final error = decoded is Map<String, dynamic> ? decoded['error'] : null;
     final code = error is Map<String, dynamic> ? error['code'] : null;
     return switch (code) {
+      'campus_account_required' => PianoRoomFailureCode.campusAccountRequired,
       'slot_taken' => PianoRoomFailureCode.conflict,
       'quota_exceeded' => PianoRoomFailureCode.quota,
       'booking_window_closed' => PianoRoomFailureCode.windowClosed,

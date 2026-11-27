@@ -391,6 +391,12 @@ abstract class PianoRoomLocalizations {
   /// **'The release deadline has passed.'**
   String get deadlineError;
 
+  /// No description provided for @campusAccountRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with a verified @nu.edu.kz email.'**
+  String get campusAccountRequired;
+
   /// No description provided for @genericError.
   ///
   /// In en, this message translates to:

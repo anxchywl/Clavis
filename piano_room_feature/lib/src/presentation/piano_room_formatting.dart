@@ -32,6 +32,7 @@ String failureMessage(
   bool refreshed = true,
 }) => switch (code) {
   PianoRoomFailureCode.offline => s.offline,
+  PianoRoomFailureCode.campusAccountRequired => s.campusAccountRequired,
   PianoRoomFailureCode.conflict =>
     refreshed ? s.conflict : s.conflictUnverified,
   PianoRoomFailureCode.quota => s.quotaError,

@@ -1,5 +1,6 @@
 enum PianoRoomFailureCode {
   offline,
+  campusAccountRequired,
   conflict,
   quota,
   windowClosed,
