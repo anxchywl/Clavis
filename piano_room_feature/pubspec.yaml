@@ -11,9 +11,12 @@ dependencies:
     sdk: flutter
   intl: any
   http: ^1.2.0
-  timezone: ^0.10.1
-  app_ui:
-    path: ../app_ui
+  timezone: ^0.11.0
+  numer_ui:
+    git:
+      url: https://github.com/anxchywl/NUmer.git
+      path: packages/numer_ui
+      ref: numer-ui-v0.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

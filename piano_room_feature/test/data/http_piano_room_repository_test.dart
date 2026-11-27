@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:piano_room_feature/piano_room_feature.dart';
 import 'package:piano_room_feature/piano_room_remote.dart';
-import 'package:piano_room_feature/src/domain/piano_room_failure.dart';
 
 import '../support.dart';
 
@@ -113,9 +112,13 @@ void main() {
 
   late FakeClient client;
   late DateTime device;
-  HttpPianoRoomRepository repository() => HttpPianoRoomRepository(
+  HttpPianoRoomRepository repository({
+    PianoRoomIdToken? idToken,
+    Future<bool> Function()? onSessionExpired,
+  }) => HttpPianoRoomRepository(
     baseUri: Uri.parse('https://api.example.edu/'),
-    accessToken: 'token-value',
+    idToken: idToken ?? ({forceRefresh = false}) async => 'token-value',
+    onSessionExpired: onSessionExpired ?? () async => false,
     policy: p,
     session: student,
     client: client,
@@ -284,12 +287,85 @@ void main() {
     }
   });
 
+  group('session', () {
+    late int tokens;
+    late int expiries;
+    Future<String> nextToken({bool forceRefresh = false}) async =>
+        'token-${++tokens}';
+    HttpPianoRoomRepository renewing({required bool renewed}) => repository(
+      idToken: nextToken,
+      onSessionExpired: () async {
+        expiries++;
+        return renewed;
+      },
+    );
+    Future<PianoRoomBooking> book(HttpPianoRoomRepository repo) =>
+        repo.book(slotId: slot(10), requestId: 'request-key-0001');
+    List<String?> bearers() => [
+      for (final request in client.sent) request.headers['Authorization'],
+    ];
+
+    setUp(() {
+      tokens = 0;
+      expiries = 0;
+    });
+
+    test('every request asks for a token and sends it as the bearer', () async {
+      final repo = renewing(renewed: true);
+      await repo.loadWeek(monday);
+      await repo.loadWeek(monday);
+      expect(tokens, 2);
+      expect(bearers(), ['Bearer token-1', 'Bearer token-2']);
+      expect(expiries, 0);
+    });
+
+    test('a renewed session repeats the same request once', () async {
+      client.handler = (_) => client.sent.length == 1
+          ? error(401, 'token_invalid')
+          : ok(bookingWire(testBooking(p, hour: 10)), status: 201);
+      final booking = await book(renewing(renewed: true));
+      expect(booking.slotId, slot(10));
+      expect(expiries, 1);
+      expect(bearers(), ['Bearer token-1', 'Bearer token-2']);
+      expect(
+        [for (final r in client.sent) r.headers['Idempotency-Key']],
+        ['request-key-0001', 'request-key-0001'],
+      );
+      expect(client.sent.last.body, client.sent.first.body);
+      expect(client.sent.last.url, client.sent.first.url);
+    });
+
+    test('a session that cannot be renewed fails after one request', () async {
+      client.handler = (_) => error(401, 'token_invalid');
+      await expectLater(
+        book(renewing(renewed: false)),
+        throwsA(failure(PianoRoomFailureCode.unavailable)),
+      );
+      expect(client.sent, hasLength(1));
+      expect(expiries, 1);
+    });
+
+    test('a second refusal fails without asking again', () async {
+      client.handler = (_) => error(401, 'token_invalid');
+      await expectLater(
+        book(renewing(renewed: true)),
+        throwsA(failure(PianoRoomFailureCode.unavailable)),
+      );
+      expect(client.sent, hasLength(2));
+      expect(expiries, 1);
+    });
+  });
+
   group('remote dependencies', () {
+    Future<String> idToken({bool forceRefresh = false}) async => 'token-value';
+    Future<bool> expired() async => false;
+
     test('refuse plain http unless it is this machine in debug', () {
       expect(
         () => PianoRoomRemote(
           baseUri: Uri.parse('http://api.example.edu/'),
-          accessToken: 't',
+          idToken: idToken,
+          onSessionExpired: expired,
           studentId: 's',
           allowInsecure: true,
         ),
@@ -298,7 +374,8 @@ void main() {
       expect(
         () => PianoRoomRemote(
           baseUri: Uri.parse('http://127.0.0.1:8000'),
-          accessToken: 't',
+          idToken: idToken,
+          onSessionExpired: expired,
           studentId: 's',
         ),
         throwsArgumentError,
@@ -306,8 +383,9 @@ void main() {
       expect(
         () => PianoRoomRemote(
           baseUri: Uri.parse('https://api.example.edu/'),
-          accessToken: '',
-          studentId: 's',
+          idToken: idToken,
+          onSessionExpired: expired,
+          studentId: '',
         ),
         throwsArgumentError,
       );
@@ -316,7 +394,8 @@ void main() {
     test('mount against the service under a path prefix', () async {
       final remote = PianoRoomRemote(
         baseUri: Uri.parse('http://127.0.0.1:8000/clavis'),
-        accessToken: 'token-value',
+        idToken: idToken,
+        onSessionExpired: expired,
         studentId: 'student-a',
         allowInsecure: true,
         client: client,

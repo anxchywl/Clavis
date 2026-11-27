@@ -114,6 +114,12 @@ class Settings(BaseSettings):
         max_length=64,
     )
 
+    # shared with numer, which signs the account events it sends here
+    account_events_secret: SecretStr | None = Field(
+        default=None,
+        alias="ACCOUNT_EVENTS_SECRET",
+    )
+
     # one file on a mounted volume; ":memory:" keeps a test run off the disk
     database_path: str = Field(
         default="/data/clavis.sqlite3",
@@ -190,6 +196,18 @@ class Settings(BaseSettings):
         if self.auth_adapter == AuthAdapter.firebase and not self.firebase_project_id:
             raise ValueError(
                 "FIREBASE_PROJECT_ID is required for firebase authentication"
+            )
+        if (
+            production
+            and self.auth_adapter == AuthAdapter.firebase
+            and (
+                self.account_events_secret is None
+                or not self.account_events_secret.get_secret_value()
+            )
+        ):
+            raise ValueError(
+                "ACCOUNT_EVENTS_SECRET is required for firebase authentication "
+                "in production"
             )
         if production and self.development_clock is not None:
             raise ValueError("DEVELOPMENT_CLOCK cannot be set in production")

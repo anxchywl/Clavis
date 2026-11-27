@@ -1,5 +1,8 @@
-import 'package:app_ui/app_ui.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:numer_ui/compat.dart';
 
 import '../application/piano_room_controller.dart';
 import '../domain/piano_room_models.dart';
@@ -64,14 +67,23 @@ class _BookingSheetState extends State<BookingSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     final booking = widget.releaseBooking;
-    final success = booking == null
-        ? await widget.controller.book(widget.slot)
-        : await widget.controller.release(booking);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _success = success;
-    });
+    var success = false;
+    try {
+      success = booking == null
+          ? await widget.controller.book(widget.slot)
+          : await widget.controller.release(booking);
+    } finally {
+      // a throwing host callback must not leave the sheet locked
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _success = success;
+        });
+      }
+    }
+    if (mounted && success && booking == null) {
+      unawaited(HapticFeedback.lightImpact());
+    }
   }
 
   @override
@@ -105,15 +117,21 @@ class _BookingSheetState extends State<BookingSheet> {
                       : releasing
                       ? s.releaseTitle
                       : s.confirmTitle,
-                  AppTextStyles.titleMedium,
+                  AppTextStyles.of(context).titleMedium,
                 ),
               ),
               AppSpacing.verticalXl,
               // the time is what the student came for, so it leads
-              line(roomTime(s, slot.start, slot.end), AppTextStyles.amount),
+              line(
+                roomTime(s, slot.start, slot.end),
+                AppTextStyles.of(context).amount,
+              ),
               AppSpacing.verticalXs,
-              line(roomLongDay(s, slot.start), AppTextStyles.bodyLarge),
-              line(s.location, AppTextStyles.bodyMedium),
+              line(
+                roomLongDay(s, slot.start),
+                AppTextStyles.of(context).bodyLarge,
+              ),
+              line(s.location, AppTextStyles.of(context).bodyMedium),
               if (!_success) ...[
                 if (!releasing) ...[
                   AppSpacing.verticalXl,
@@ -123,10 +141,10 @@ class _BookingSheetState extends State<BookingSheet> {
                         c.projectedBooked(slot.id),
                         c.week!.quota.limit,
                       ),
-                      AppTextStyles.bodySmall,
+                      AppTextStyles.of(context).bodySmall,
                     ),
                   AppSpacing.verticalXs,
-                  line(s.reminder, AppTextStyles.bodySmall),
+                  line(s.reminder, AppTextStyles.of(context).bodySmall),
                 ],
                 if (failure != null) ...[
                   AppSpacing.verticalDf,
@@ -138,7 +156,7 @@ class _BookingSheetState extends State<BookingSheet> {
                         failure,
                         refreshed: c.phase == SchedulePhase.ready,
                       ),
-                      AppTextStyles.bodyMedium,
+                      AppTextStyles.of(context).bodyMedium,
                       color: roomDanger(context),
                     ),
                   ),
@@ -147,8 +165,9 @@ class _BookingSheetState extends State<BookingSheet> {
                 AppSpacing.verticalXl,
                 _SheetActions(
                   primaryLabel: releasing ? s.release : s.confirm,
-                  primaryColor: releasing ? roomDanger(context) : null,
+                  destructive: releasing,
                   busy: _busy,
+                  loadingHint: s.loadingHint,
                   onPrimary: !_busy && c.canRetryMutation ? _submit : null,
                   cancelLabel: s.cancel,
                   onCancel: _busy ? null : () => Navigator.of(context).pop(),
@@ -160,7 +179,7 @@ class _BookingSheetState extends State<BookingSheet> {
                     liveRegion: true,
                     child: line(
                       s.mutationAcceptedStale,
-                      AppTextStyles.bodySmall,
+                      AppTextStyles.of(context).bodySmall,
                     ),
                   ),
                 ],
@@ -186,7 +205,8 @@ class _SheetActions extends StatelessWidget {
     required this.onPrimary,
     required this.cancelLabel,
     required this.onCancel,
-    this.primaryColor,
+    required this.loadingHint,
+    this.destructive = false,
     this.busy = false,
   });
 
@@ -194,18 +214,18 @@ class _SheetActions extends StatelessWidget {
   final VoidCallback? onPrimary;
   final String cancelLabel;
   final VoidCallback? onCancel;
-  final Color? primaryColor;
+  final String loadingHint;
+  final bool destructive;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    // both at the kit's medium height with its own secondary styling, as
-    // the confirm rows in the other apps are
     final primary = AppPrimaryButton(
       text: primaryLabel,
       size: AppButtonSize.medium,
-      color: primaryColor,
+      destructive: destructive,
       isLoading: busy,
+      loadingHint: loadingHint,
       isEnabled: onPrimary != null,
       onPressed: onPrimary,
     );
@@ -219,7 +239,7 @@ class _SheetActions extends StatelessWidget {
       builder: (context, constraints) {
         final fits =
             constraints.maxWidth >=
-            MediaQuery.textScalerOf(context).scale(AppSpacing.xxxxl * 4.5);
+            MediaQuery.textScalerOf(context).scale(AppSpacing.xxxl * 6);
         if (!fits) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

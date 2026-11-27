@@ -4,11 +4,12 @@ from typing import Annotated
 
 from fastapi import Depends, Header, Request
 
+from app.application.booking_service import BookingService
 from app.domain.auth import AccountStatus, ExternalIdentity, TokenIdentityResolver
 from app.domain.errors import ForbiddenError, UnauthorizedError
 
 
-async def require_identity(
+async def verify_identity(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
 ) -> ExternalIdentity:
@@ -18,6 +19,17 @@ async def require_identity(
     identity = await resolver.resolve(authorization.removeprefix("Bearer ").strip())
     if identity.account_status is AccountStatus.suspended:
         raise ForbiddenError("account_suspended", "This account is suspended.")
+    return identity
+
+
+VerifiedIdentity = Annotated[ExternalIdentity, Depends(verify_identity)]
+
+
+async def require_identity(
+    request: Request, identity: VerifiedIdentity
+) -> ExternalIdentity:
+    service: BookingService = request.app.state.booking_service
+    await service.require_active_account(identity.external_subject)
     return identity
 
 

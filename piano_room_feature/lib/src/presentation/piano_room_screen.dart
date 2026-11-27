@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -9,12 +9,13 @@ import '../l10n/piano_room_strings.dart';
 import 'booking_sheet.dart';
 import 'piano_room_formatting.dart';
 import 'piano_room_widgets.dart';
+import 'slot_row.dart';
 
 // a phone column even on a tablet, so rows never stretch across the screen
-const double _readingWidth = AppSpacing.xxxxl * 9;
+const double _readingWidth = AppSpacing.xxxl * 12;
 
 // a flick faster than this turns the week, a slow drag is left alone
-const double _swipeVelocity = AppSpacing.xxxxl * 5;
+const double _swipeVelocity = AppSpacing.xxl * 10;
 
 const Duration _motion = Duration(milliseconds: 260);
 
@@ -65,13 +66,13 @@ class _Header extends StatelessWidget {
           child: Text(
             s.title,
             textAlign: TextAlign.center,
-            style: AppTextStyles.headlineSmall.copyWith(color: ink),
+            style: AppTextStyles.of(context).headlineSmall.copyWith(color: ink),
           ),
         ),
         Text(
           s.location,
           textAlign: TextAlign.center,
-          style: AppTextStyles.bodyMedium.copyWith(color: ink),
+          style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
         ),
       ],
     );
@@ -87,7 +88,9 @@ class _SectionTitle extends StatelessWidget {
     header: true,
     child: Text(
       text,
-      style: AppTextStyles.sectionHeader.copyWith(color: roomInk(context)),
+      style: AppTextStyles.of(
+        context,
+      ).sectionHeader.copyWith(color: roomInk(context)),
     ),
   );
 }
@@ -107,7 +110,7 @@ class _WeekSwitcher extends StatelessWidget {
         Row(
           children: [
             AppIconButton(
-              icon: AppIcon(AppIcons.chevronLeft, color: ink),
+              icon: AppIcons.chevronLeft,
               size: AppIconButtonSize.large,
               tooltip: s.previousWeek,
               onPressed: () => c.moveWeek(-1),
@@ -127,13 +130,15 @@ class _WeekSwitcher extends StatelessWidget {
                     ),
                     key: ValueKey(c.selectedWeek),
                     textAlign: TextAlign.center,
-                    style: AppTextStyles.titleMedium.copyWith(color: ink),
+                    style: AppTextStyles.of(
+                      context,
+                    ).titleMedium.copyWith(color: ink),
                   ),
                 ),
               ),
             ),
             AppIconButton(
-              icon: AppIcon(AppIcons.chevronRight, color: ink),
+              icon: AppIcons.chevronRight,
               size: AppIconButtonSize.large,
               tooltip: s.nextWeek,
               onPressed: () => c.moveWeek(1),
@@ -273,9 +278,9 @@ class _WeekBody extends StatelessWidget {
                   liveRegion: true,
                   child: Text(
                     s.stale(failureMessage(s, c.loadFailure!)),
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: roomDanger(context),
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).bodyMedium.copyWith(color: roomDanger(context)),
                   ),
                 ),
               ),
@@ -293,14 +298,14 @@ class _WeekBody extends StatelessWidget {
             _SectionTitle(roomLongDay(s, day.date)),
             Text(
               s.availableCount(day.availableCount),
-              style: AppTextStyles.bodySmall.copyWith(color: ink),
+              style: AppTextStyles.of(context).bodySmall.copyWith(color: ink),
             ),
           ],
         ),
         AppSpacing.verticalSm,
         _Group(
           children: [
-            for (final slot in day.slots) _SlotRow(slot: slot, controller: c),
+            for (final slot in day.slots) SlotRow(slot: slot, controller: c),
           ],
         ),
         if (bookings.isNotEmpty) ...[
@@ -346,7 +351,7 @@ class _Status extends StatelessWidget {
               BookingWindowStatus.unavailable => s.unavailable,
             },
             textAlign: TextAlign.center,
-            style: AppTextStyles.titleSmall.copyWith(
+            style: AppTextStyles.of(context).titleSmall.copyWith(
               color: window == BookingWindowStatus.open
                   ? roomAccent(context)
                   : ink,
@@ -357,20 +362,20 @@ class _Status extends StatelessWidget {
             Text(
               s.opensAt(roomLongDay(s, c.policy.opensAt(c.selectedWeek))),
               textAlign: TextAlign.center,
-              style: AppTextStyles.bodyMedium.copyWith(color: ink),
+              style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
             ),
           Text(
             s.quota(quota.booked, quota.limit),
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(color: ink),
+            style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
           ),
           if (quota.isPenalized)
             Text(
               s.penalty,
               textAlign: TextAlign.center,
-              style: AppTextStyles.bodySmall.copyWith(
-                color: roomDanger(context),
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).bodySmall.copyWith(color: roomDanger(context)),
             ),
         ],
       ),
@@ -435,34 +440,38 @@ class _BookingRow extends StatelessWidget {
               children: [
                 Text(
                   roomTime(s, booking.start, booking.end),
-                  style: AppTextStyles.bodyLarge.copyWith(color: ink),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyLarge.copyWith(color: ink),
                 ),
                 Text(
                   roomLongDay(s, booking.start),
-                  style: AppTextStyles.bodySmall.copyWith(color: ink),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodySmall.copyWith(color: ink),
                 ),
                 // a confirmed booking needs no label, anything else does
                 if (!confirmed)
                   Text(
                     bookingStatus(s, booking.status),
-                    style: AppTextStyles.bodySmall.copyWith(color: ink),
+                    style: AppTextStyles.of(
+                      context,
+                    ).bodySmall.copyWith(color: ink),
                   )
                 else if (!releasable)
                   Text(
                     s.releaseBlocked,
-                    style: AppTextStyles.bodySmall.copyWith(color: ink),
+                    style: AppTextStyles.of(
+                      context,
+                    ).bodySmall.copyWith(color: ink),
                   ),
               ],
             ),
           ),
           if (releasable)
             AppIconButton(
-              icon: AppIcon(
-                AppIcons.close,
-                size: AppSpacing.iconMd,
-                color: roomDanger(context),
-              ),
-              size: AppIconButtonSize.large,
+              icon: AppIcons.close,
+              size: AppIconButtonSize.medium,
               tooltip: s.release,
               onPressed: () => showRoomSheet(
                 context,
@@ -541,7 +550,9 @@ class _DayCell extends StatelessWidget {
               children: [
                 Text(
                   DateFormat.E(s.localeName).format(day.date),
-                  style: AppTextStyles.labelSmall.copyWith(color: ink),
+                  style: AppTextStyles.of(
+                    context,
+                  ).labelSmall.copyWith(color: ink),
                 ),
                 AppSpacing.verticalXs,
                 AnimatedContainer(
@@ -556,7 +567,7 @@ class _DayCell extends StatelessWidget {
                   ),
                   child: Text(
                     DateFormat.d(s.localeName).format(day.date),
-                    style: AppTextStyles.titleMedium.copyWith(
+                    style: AppTextStyles.of(context).titleMedium.copyWith(
                       color: selected ? roomOnAccent(context) : ink,
                     ),
                   ),
@@ -572,81 +583,6 @@ class _DayCell extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SlotRow extends StatelessWidget {
-  const _SlotRow({required this.slot, required this.controller});
-  final PianoRoomSlot slot;
-  final PianoRoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final enabled = controller.eligible(slot);
-    void book() => showRoomSheet(
-      context,
-      BookingSheet(controller: controller, slot: slot),
-    );
-    final ink = roomInk(context);
-    final status = switch (slot.availability) {
-      SlotAvailability.own => s.ownSlot,
-      SlotAvailability.unavailable => s.otherBooking,
-      SlotAvailability.available => enabled ? s.available : s.notEligible,
-    };
-    // only the exceptions are spelled out; a bookable slot gets the usual
-    // chevron and one nobody can book shows just its time
-    final visibleStatus = slot.availability == SlotAvailability.available
-        ? null
-        : status;
-    return Semantics(
-      label: s.slotLabel(
-        roomDate(s, slot.start),
-        roomTime(s, slot.start, slot.end),
-        status,
-      ),
-      button: true,
-      enabled: enabled,
-      onTap: enabled ? book : null,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: enabled ? book : null,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppSpacing.buttonHeightLg - AppSpacing.xs,
-          ),
-          child: Padding(
-            padding: AppSpacing.listItemPadding,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.df,
-              children: [
-                Text(
-                  roomTime(s, slot.start, slot.end),
-                  style: AppTextStyles.bodyLarge.copyWith(color: ink),
-                ),
-                if (visibleStatus != null)
-                  Text(
-                    visibleStatus,
-                    style: AppTextStyles.labelLarge.copyWith(
-                      color: slot.belongsToCurrentStudent
-                          ? roomAccent(context)
-                          : ink,
-                    ),
-                  )
-                else if (enabled)
-                  AppIcon(
-                    AppIcons.chevronRight,
-                    size: AppSpacing.iconMd,
-                    color: roomAccent(context),
-                  ),
               ],
             ),
           ),

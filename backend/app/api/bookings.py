@@ -9,7 +9,7 @@ from app.api.errors import request_id_of
 from app.api.headers import require_idempotency_key
 from app.api.schemas import BookingRequest, booking_payload, instant, week_payload
 from app.application.booking_service import BookingService
-from app.dependencies import CurrentIdentity
+from app.dependencies import CurrentIdentity, VerifiedIdentity
 
 router = APIRouter(prefix="/api/v1", tags=["bookings"])
 
@@ -53,7 +53,7 @@ async def week(
 async def book(
     request: Request,
     response: Response,
-    identity: CurrentIdentity,
+    identity: VerifiedIdentity,
     body: BookingRequest,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict[str, object]:

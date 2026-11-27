@@ -12,15 +12,19 @@ Past slots cannot be booked. A reduced quota can only come from the repository. 
 
 ## Releasing a booking
 
-A student can release their own confirmed booking until exactly ten minutes before it starts. Release returns one booking to that week's quota. It is allowed even after the weekly booking window closes.
+A student can release their own confirmed booking until exactly ten minutes before it starts. Release reduces that week’s booked count by one. It is allowed even after the weekly booking window closes.
 
 Confirmed, completed, dropped, and no-show bookings count toward quota. Released bookings do not. Penalties and attendance changes require an administrator. Operators record attendance after a slot starts and set a student's weekly limit through the backend. The client never guesses attendance.
 
+## Deleted accounts
+
+When a NUmer account is deleted, confirmed bookings with a start at or after server time are released. Their slots become free, subject to the normal booking rules. All booking rows are anonymized, and past attendance is retained. The account's weekly limit and remembered booking requests are deleted. A disabled-account event is recorded without changing booking data.
+
 ## Access and room rules
 
-Students must be on the room access list. The current spreadsheet accepts only `@nu.edu.kz` accounts. Neither the app nor the backend checks either rule yet.
+Room rules require students to be on the access list and use a university email address. The booking app and backend currently leave both checks to the room.
 
-Collect the key at reception and leave your ID card. Switch off the lights, lock the door, and leave the room clean. Do not move the piano close to heaters. Report damage to the Piano Room group or `pianoclub@nu.edu.kz`.
+Collect the key at reception and leave your ID card. Switch off the lights, lock the door, and leave the room clean. Do not move the piano close to heaters. Report damage to the Piano Room group.
 
 If you cannot attend, release the slot in the app at least ten minutes before it starts. Booking and cancelling do not go through the Piano Room group.
 
@@ -34,6 +38,6 @@ All visible and semantic text is available in English, Russian, and Kazakh. Date
 
 ## Demo and backend limits
 
-The sample mode runs at 20 September 2026 at 21:15 in Almaty. It also includes offline, conflict, empty, closed, upcoming, penalty, dropped, and no-show scenarios. Its quota and penalties are only fixtures.
+The normal sample uses 20 September 2026 at 21:15 in Almaty. The upcoming, closed, dropped, and no-show scenarios use different fixed times. It also includes offline, conflict, empty, closed, upcoming, penalty, dropped, and no-show scenarios. Its quota and penalties are only fixtures.
 
-The backend stores bookings, attendance, and limits, and enforces every rule above with server time. It still depends on tokens issued elsewhere: by a host, or by NUmer's Firebase sign-in, which also requires a verified email. There is no operator screen, access-list check, `@nu.edu.kz` check, or group notification yet.
+The backend stores bookings, attendance, and limits. It enforces booking and release rules with server time. NUmer signs students in with Firebase, and its adapter requires a verified email. Room eligibility remains a separate room rule. Operator actions use the API, and the app has no operator screen or group notification.

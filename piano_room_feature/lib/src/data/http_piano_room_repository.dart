@@ -18,7 +18,8 @@ const Set<String> loopbackHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
 class HttpPianoRoomRepository implements PianoRoomRepository {
   HttpPianoRoomRepository({
     required this.baseUri,
-    required this.accessToken,
+    required this.idToken,
+    required this.onSessionExpired,
     required this.policy,
     required this.session,
     http.Client? client,
@@ -27,7 +28,8 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
   }) : _client = client ?? http.Client(),
        _deviceNow = deviceNow ?? DateTime.now;
   final Uri baseUri;
-  final String accessToken;
+  final PianoRoomIdToken idToken;
+  final Future<bool> Function() onSessionExpired;
   final PianoRoomPolicy policy;
   final PianoRoomSession session;
   final Duration timeout;
@@ -89,25 +91,24 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     Map<String, Object?>? body,
     String? idempotencyKey,
   }) async {
-    final request = http.Request(method, baseUri.resolve(path))
-      ..headers.addAll({
-        'Authorization': 'Bearer $accessToken',
-        'Accept': 'application/json',
-        'Idempotency-Key': ?idempotencyKey,
-      });
-    if (body != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(body);
+    // a sent request cannot be sent again, so every attempt builds its own
+    Future<http.Response> attempt() async {
+      final request = http.Request(method, baseUri.resolve(path))
+        ..headers.addAll({
+          'Authorization': 'Bearer ${await idToken()}',
+          'Accept': 'application/json',
+          'Idempotency-Key': ?idempotencyKey,
+        });
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode(body);
+      }
+      return _exchange(request);
     }
-    final http.Response response;
-    try {
-      response = await http.Response.fromStream(
-        await _client.send(request).timeout(timeout),
-      ).timeout(timeout);
-    } on http.ClientException {
-      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
-    } on TimeoutException {
-      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+
+    var response = await attempt();
+    if (response.statusCode == 401 && await onSessionExpired()) {
+      response = await attempt();
     }
     final decoded = _decode(response.body);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -118,6 +119,18 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
     _learnOffset(decoded['meta']);
     return decoded['data'];
+  }
+
+  Future<http.Response> _exchange(http.Request request) async {
+    try {
+      return await http.Response.fromStream(
+        await _client.send(request).timeout(timeout),
+      ).timeout(timeout);
+    } on http.ClientException {
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    } on TimeoutException {
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    }
   }
 
   void _learnOffset(Object? meta) {
@@ -261,7 +274,8 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
 class PianoRoomRemote {
   PianoRoomRemote({
     required Uri baseUri,
-    required String accessToken,
+    required PianoRoomIdToken idToken,
+    required Future<bool> Function() onSessionExpired,
     required String studentId,
     bool allowInsecure = false,
     http.Client? client,
@@ -273,8 +287,8 @@ class PianoRoomRemote {
             loopbackHosts.contains(baseUri.host))) {
       throw ArgumentError.value(baseUri, 'baseUri', 'must use HTTPS');
     }
-    if (accessToken.isEmpty || studentId.isEmpty) {
-      throw ArgumentError('an access token and a student id are required');
+    if (studentId.isEmpty) {
+      throw ArgumentError('a student id is required');
     }
     tzdata.initializeTimeZones();
     policy = PianoRoomPolicy(location: tz.getLocation('Asia/Almaty'));
@@ -284,7 +298,8 @@ class PianoRoomRemote {
       baseUri: baseUri.path.endsWith('/')
           ? baseUri
           : baseUri.replace(path: '${baseUri.path}/'),
-      accessToken: accessToken,
+      idToken: idToken,
+      onSessionExpired: onSessionExpired,
       policy: policy,
       session: session,
       client: client,
