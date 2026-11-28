@@ -24,6 +24,7 @@ value_of() {
 case "$(value_of AUTH_ADAPTER)" in
   firebase)
     [ -n "$(value_of FIREBASE_PROJECT_ID)" ] || fail "FIREBASE_PROJECT_ID is required"
+    [ -n "$(value_of ACCOUNT_EVENTS_SECRET)" ] || fail "ACCOUNT_EVENTS_SECRET is required"
     ;;
   host)
     [ -n "$(value_of HOST_JWT_ISSUER)" ] || fail "HOST_JWT_ISSUER is required"

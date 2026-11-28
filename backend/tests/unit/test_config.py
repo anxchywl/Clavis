@@ -66,10 +66,24 @@ def test_firebase_auth_runs_in_production() -> None:
         APP_ENV=AppEnvironment.production,
         AUTH_ADAPTER=AuthAdapter.firebase,
         FIREBASE_PROJECT_ID="demo-project",
+        ACCOUNT_EVENTS_SECRET="test-account-events-secret",
     )
 
     assert built.firebase_roles_claim == "numer_roles"
     assert built.firebase_operator_role == "clavis:operator"
+
+
+@pytest.mark.parametrize("secret", [None, ""])
+def test_firebase_auth_in_production_requires_an_account_events_secret(
+    secret: str | None,
+) -> None:
+    with pytest.raises(PydanticValidationError, match="ACCOUNT_EVENTS_SECRET"):
+        settings(
+            APP_ENV=AppEnvironment.production,
+            AUTH_ADAPTER=AuthAdapter.firebase,
+            FIREBASE_PROJECT_ID="demo-project",
+            ACCOUNT_EVENTS_SECRET=secret,
+        )
 
 
 def test_wildcard_cors_origin_is_refused() -> None:

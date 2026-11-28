@@ -50,5 +50,7 @@ The schedule uses existing numer_ui tokens. Sheets are scrollable and safe-area 
 
 The store knows a student only as a subject string with no issuer, so a deployment trusts exactly one issuer. A second one would need the issuer in the schema.
 
+NUmer reports deleted accounts to `POST /internal/v1/account-events`, which takes no user token. The route verifies an HMAC over the timestamp and the raw body with `numer_identity.verify_account_event` before it reads anything from the body, and rejects a timestamp more than five minutes from server time. The booking service then handles the event in one write transaction and records its id, so a repeated delivery changes nothing.
+
 Boundary tests enforce these rules. SQLite suits one process on one host. A second replica would need a shared database behind the same store protocol.
 

@@ -169,6 +169,23 @@ class BookingService:
             tx.set_weekly_limit(subject, limit)
         return limit
 
+    async def forget_account(self, *, event_id: str, subject: str) -> None:
+        await asyncio.to_thread(self._forget_account, event_id, subject)
+
+    def _forget_account(self, event_id: str, subject: str) -> None:
+        with self._store.write() as tx:
+            if tx.was_processed(event_id):
+                return
+            tx.forget_subject(subject, self.now())
+            tx.mark_processed(event_id)
+
+    async def acknowledge_event(self, event_id: str) -> None:
+        await asyncio.to_thread(self._acknowledge_event, event_id)
+
+    def _acknowledge_event(self, event_id: str) -> None:
+        with self._store.write() as tx:
+            tx.mark_processed(event_id)
+
     async def ready(self) -> None:
         await asyncio.to_thread(self._store.ping)
 

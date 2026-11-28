@@ -10,7 +10,7 @@ from pathlib import Path
 from app.application.ports import RememberedRequest
 from app.domain.schedule import Booking, BookingStatus, SlotTakenError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # the partial unique index is what makes a slot impossible to double book,
 # whatever the code above it gets wrong
@@ -39,7 +39,13 @@ CREATE TABLE IF NOT EXISTS weekly_limits (
     weekly_limit INTEGER NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS processed_account_events (
+    id TEXT PRIMARY KEY,
+    processed_at TEXT NOT NULL
+);
 """
+
+DELETED_SUBJECT = "deleted-account"
 
 
 def _text(instant: datetime) -> str:
@@ -138,6 +144,43 @@ class SqliteTransaction:
             "weekly_limit = excluded.weekly_limit, updated_at = excluded.updated_at",
             (subject, limit, _now()),
         )
+
+    def was_processed(self, event_id: str) -> bool:
+        row = self._db.execute(
+            "SELECT 1 FROM processed_account_events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        return row is not None
+
+    def mark_processed(self, event_id: str) -> None:
+        self._db.execute(
+            "INSERT INTO processed_account_events (id, processed_at) "
+            "VALUES (?, ?) ON CONFLICT (id) DO NOTHING",
+            (event_id, _now()),
+        )
+
+    def forget_subject(self, subject: str, now: datetime) -> None:
+        self._db.execute(
+            "UPDATE bookings SET status = ?, updated_at = ? "
+            "WHERE subject = ? AND status = ? AND slot_start >= ?",
+            (
+                BookingStatus.released.value,
+                _now(),
+                subject,
+                BookingStatus.confirmed.value,
+                _text(now),
+            ),
+        )
+        self._db.execute(
+            "DELETE FROM booking_requests WHERE subject = ?",
+            (subject,),
+        )
+        # the rows just released lose the identity too
+        self._db.execute(
+            "UPDATE bookings SET subject = ?, updated_at = ? WHERE subject = ?",
+            (DELETED_SUBJECT, _now(), subject),
+        )
+        self._db.execute("DELETE FROM weekly_limits WHERE subject = ?", (subject,))
 
     @staticmethod
     def _booking(row: tuple[str, str, str, str]) -> Booking:
