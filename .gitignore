@@ -1,7 +1,6 @@
 .dart_tool/
 **/build/
 **/coverage/
-**/lib/src/l10n/generated/
 **/.flutter-plugins-dependencies
 **/*.iml
 **/.idea/
