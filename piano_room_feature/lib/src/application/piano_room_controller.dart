@@ -16,12 +16,16 @@ class PianoRoomController extends ChangeNotifier {
     required this.policy,
     required this.session,
     required this.now,
+    this.onBooked,
+    this.onReleased,
   }) : selectedWeek = policy.initialWeek(now());
 
   final PianoRoomRepository repository;
   final PianoRoomPolicy policy;
   final PianoRoomSession session;
   final DateTime Function() now;
+  final void Function(PianoRoomBooking booking)? onBooked;
+  final void Function(String bookingId)? onReleased;
 
   DateTime selectedWeek;
   int selectedDay = 0;
@@ -35,6 +39,7 @@ class PianoRoomController extends ChangeNotifier {
 
   int _generation = 0;
   bool _disposed = false;
+  bool _accountRetired = false;
   bool _loadRunning = false;
   bool _loadQueued = false;
   DateTime? _loadingWeek;
@@ -176,27 +181,35 @@ class PianoRoomController extends ChangeNotifier {
         (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
       ).join(),
     );
-    return _mutate(() => repository.book(slotId: slot.id, requestId: request));
+    return _mutate(
+      () => repository.book(slotId: slot.id, requestId: request),
+      report: (booked) => onBooked?.call(booked!),
+    );
   }
 
   Future<bool> release(PianoRoomBooking booking) => _mutate(() async {
     await repository.release(booking.id);
     _requests.remove(booking.slotId);
     return null;
-  });
+  }, report: (_) => onReleased?.call(booking.id));
 
-  Future<bool> _mutate(Future<PianoRoomBooking?> Function() operation) async {
+  // an accepted change belongs to the old account, so its host must not hear it
+  void retireAccount() => _accountRetired = true;
+
+  Future<bool> _mutate(
+    Future<PianoRoomBooking?> Function() operation, {
+    required void Function(PianoRoomBooking? booking) report,
+  }) async {
     if (submitting || _disposed) return false;
     final generation = _generation;
     submitting = true;
     clearOutcome();
     notifyListeners();
-    var succeeded = false;
+    PianoRoomBooking? booking;
+    var accepted = false;
     try {
-      final booking = await operation();
-      if (_disposed || generation != _generation) return false;
-      confirmedBooking = booking;
-      succeeded = true;
+      booking = await operation();
+      accepted = true;
     } on PianoRoomFailure catch (failure) {
       if (!_disposed && generation == _generation) {
         mutationFailure = failure.code;
@@ -205,17 +218,22 @@ class PianoRoomController extends ChangeNotifier {
       if (!_disposed && generation == _generation) {
         mutationFailure = PianoRoomFailureCode.unavailable;
       }
+    }
+    // a host error propagates from here, after the screen has been settled
+    try {
+      if (accepted && !_accountRetired) report(booking);
     } finally {
       if (!_disposed) {
         submitting = false;
         if (generation == _generation) {
+          if (accepted) confirmedBooking = booking;
           await load();
         } else {
           notifyListeners();
         }
       }
     }
-    return succeeded && !_disposed && generation == _generation;
+    return accepted && !_disposed && generation == _generation;
   }
 
   @override

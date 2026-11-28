@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_room_feature/piano_room_feature.dart';
-import 'package:piano_room_feature/src/domain/piano_room_failure.dart';
 import 'package:piano_room_feature/src/domain/piano_room_snapshot_validator.dart';
 
 import '../support.dart';

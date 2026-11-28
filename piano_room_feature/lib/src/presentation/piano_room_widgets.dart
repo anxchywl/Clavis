@@ -1,29 +1,18 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-// the kit styles carry no colour, these resolve one for the current brightness
-bool _light(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.light;
+// secondary text keeps the primary ink so small lines stay readable
+Color roomInk(BuildContext context) => AppColors.of(context).textPrimary;
 
-// secondary text keeps the primary ink, because the kit's grey fails contrast
-Color roomInk(BuildContext context) =>
-    _light(context) ? AppColors.textPrimary : AppColors.textPrimaryDark;
+Color roomSurface(BuildContext context) => AppColors.of(context).surface;
 
-Color roomSurface(BuildContext context) =>
-    _light(context) ? AppColors.surface : AppColors.surfaceDark;
+Color roomBorder(BuildContext context) => AppColors.of(context).borderGrey;
 
-Color roomBorder(BuildContext context) =>
-    _light(context) ? AppColors.borderGrey : AppColors.borderDark;
+Color roomAccent(BuildContext context) => AppColors.of(context).primary;
 
-Color roomAccent(BuildContext context) =>
-    _light(context) ? AppColors.primary : AppColors.primaryAccentDark;
+Color roomOnAccent(BuildContext context) => AppColors.of(context).white;
 
-// white on the pale dark-mode accent would be unreadable
-Color roomOnAccent(BuildContext context) =>
-    _light(context) ? AppColors.white : AppColors.black;
-
-Color roomDanger(BuildContext context) =>
-    _light(context) ? AppColors.errorText : AppColors.errorTextDark;
+Color roomDanger(BuildContext context) => AppColors.of(context).errorText;
 
 // a quiet text action that still meets the minimum touch target
 class RoomTextAction extends StatelessWidget {
@@ -48,7 +37,7 @@ class RoomTextAction extends StatelessWidget {
         AppSpacing.buttonHeightDf,
       ),
       padding: AppSpacing.buttonPaddingCompact,
-      textStyle: AppTextStyles.buttonSmall,
+      textStyle: AppTextStyles.of(context).buttonSmall,
       shape: RoundedRectangleBorder(borderRadius: AppSpacing.borderRadiusMd),
     ),
     child: Text(label, textAlign: TextAlign.center),
@@ -78,7 +67,9 @@ class RoomStateMessage extends StatelessWidget {
           child: Text(
             title,
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyLarge.copyWith(color: roomInk(context)),
+            style: AppTextStyles.of(
+              context,
+            ).bodyLarge.copyWith(color: roomInk(context)),
           ),
         ),
         AppSpacing.verticalSm,
@@ -100,9 +91,7 @@ class ScheduleSkeleton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(liveRegion: true, label: loadingLabel),
-        // empty room rather than a grey block, so a week sliding in while it
-        // loads does not flash a placeholder
-        const SizedBox(height: AppSpacing.buttonHeightLg * 6),
+        const NumerSkeleton(rows: 6),
       ],
     );
   }

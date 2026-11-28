@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:piano_room_feature/piano_room_feature.dart';
@@ -31,10 +31,15 @@ PianoRoomRemote? resolveRemote({
       if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
         throw ArgumentError.value(apiBaseUrl, 'PIANO_API_BASE_URL');
       }
+      if (accessToken.isEmpty) {
+        throw ArgumentError('PIANO_ACCESS_TOKEN is required');
+      }
       // plain http is for a backend on this machine, from a debug build only
       return PianoRoomRemote(
         baseUri: uri,
-        accessToken: accessToken,
+        idToken: ({forceRefresh = false}) async => accessToken,
+        // a development token cannot be renewed from here
+        onSessionExpired: () async => false,
         studentId: studentId,
         allowInsecure: debug,
       );
@@ -93,8 +98,11 @@ class _PianoRoomAppState extends State<PianoRoomApp> {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     onGenerateTitle: (context) => PianoRoomLocalizations.of(context).title,
-    theme: AppTheme.lightTheme,
-    darkTheme: AppTheme.darkTheme,
+    theme: NumerTheme.build(seed: Colors.indigo, brightness: Brightness.light),
+    darkTheme: NumerTheme.build(
+      seed: Colors.indigo,
+      brightness: Brightness.dark,
+    ),
     locale: const String.fromEnvironment('PIANO_LOCALE').isEmpty
         ? null
         : Locale(const String.fromEnvironment('PIANO_LOCALE')),

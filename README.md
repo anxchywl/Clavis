@@ -67,13 +67,13 @@ Settings, sample cases and deployment are in
 
 ## Structure
 
-`piano_room_app -> piano_room_feature -> app_ui`
+`piano_room_app -> piano_room_feature -> numer_ui`
 
 | Package | Holds |
 |---|---|
 | `piano_room_app` | The development host: theme, locale, and a sample or remote session |
 | `piano_room_feature` | The feature itself: domain rules, controller, screen, strings and the HTTP client |
-| `app_ui` | The shared design kit, the same one Gradus uses |
+| `numer_ui` | NUmer's design tokens and components, fetched from the NUmer repository by git tag |
 | `backend` | The FastAPI service: booking rules, SQLite store, token verification |
 | `docker`, `deploy` | Compose files and the preflight and deploy scripts |
 

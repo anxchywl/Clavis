@@ -33,6 +33,16 @@ void main() {
       throwsArgumentError,
     );
     expect(() => resolve('mock', ''), throwsArgumentError);
+    expect(
+      () => resolveRemote(
+        backend: 'remote',
+        apiBaseUrl: '',
+        accessToken: '',
+        studentId: 'student-a',
+        debug: true,
+      ),
+      throwsArgumentError,
+    );
   });
   testWidgets('development host mounts the localized sample feature', (
     tester,

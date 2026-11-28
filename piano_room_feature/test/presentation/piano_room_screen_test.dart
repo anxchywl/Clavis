@@ -1,5 +1,5 @@
 import 'dart:ui' show SemanticsAction;
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_room_feature/piano_room_feature.dart';
 import 'package:piano_room_feature/src/data/mock_piano_room_repository.dart';
 import 'package:piano_room_feature/src/presentation/piano_room_formatting.dart';
-import 'package:piano_room_feature/src/domain/piano_room_failure.dart';
 import '../support.dart';
 
 class SwitchableRepository implements PianoRoomRepository {
@@ -44,6 +43,9 @@ class SwitchableRepository implements PianoRoomRepository {
   Future<void> release(String bookingId) => inner.release(bookingId);
 }
 
+ThemeData theme(Brightness brightness) =>
+    NumerTheme.build(seed: Colors.indigo, brightness: brightness);
+
 void main() {
   final p = testPolicy();
   final now = p.date(2026, 9, 20, 21, 15);
@@ -55,8 +57,10 @@ void main() {
     PianoRoomSession session = student,
     DateTime Function()? clock,
     Duration refreshInterval = const Duration(seconds: 30),
+    void Function(PianoRoomBooking booking)? onBooked,
+    void Function(String bookingId)? onReleased,
   }) => MaterialApp(
-    theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+    theme: theme(dark ? Brightness.dark : Brightness.light),
     locale: locale,
     localizationsDelegates: const [
       GlobalMaterialLocalizations.delegate,
@@ -81,6 +85,8 @@ void main() {
       policy: p,
       now: clock ?? () => now,
       refreshInterval: refreshInterval,
+      onBooked: onBooked,
+      onReleased: onReleased,
     ),
   );
   Future<void> stop(WidgetTester tester) async {
@@ -583,6 +589,114 @@ void main() {
       await stop(tester);
     },
   );
+  testWidgets('a bookable slot offers a book button that opens the sheet', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(testRepository(p)));
+    await tester.pumpAndSettle();
+    final book = find.widgetWithText(TextButton, 'Book').first;
+    await tester.ensureVisible(book);
+    await tester.pumpAndSettle();
+    await tester.tap(book);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm booking'), findsOneWidget);
+    await stop(tester);
+  });
+  testWidgets('a slot that cannot be booked shows no button', (tester) async {
+    await tester.pumpWidget(host(testRepository(p)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00 - 10:00'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Book'), findsNothing);
+    final time = find.text('09:00 - 10:00');
+    final row = find.ancestor(of: time, matching: find.byType(InkWell));
+    expect(
+      tester.getCenter(time).dy,
+      moreOrLessEquals(tester.getCenter(row.first).dy, epsilon: 1),
+    );
+    await stop(tester);
+  });
+  testWidgets('a slow first load draws skeleton rows', (tester) async {
+    final repo = MockPianoRoomRepository(
+      policy: p,
+      session: student,
+      now: () => now,
+      latency: const Duration(milliseconds: 500),
+    );
+    await tester.pumpWidget(host(repo));
+    expect(find.byType(NumerSkeleton), findsOneWidget);
+    expect(tester.getSize(find.byType(NumerSkeleton)).height, 0);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getSize(find.byType(NumerSkeleton)).height, greaterThan(0));
+    await tester.pumpAndSettle(const Duration(milliseconds: 250));
+    expect(find.byType(NumerSkeleton), findsNothing);
+    await stop(tester);
+  });
+  testWidgets('only a made booking gives one light haptic', (tester) async {
+    final haptics = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final repo = testRepository(p)..conflictOnNextBooking = true;
+    await tester.pumpWidget(host(repo));
+    await tester.pumpAndSettle();
+    await showSlot(tester, '09:00 - 10:00');
+    await tester.tap(find.text('09:00 - 10:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this slot'));
+    await tester.pumpAndSettle();
+    expect(haptics, isEmpty);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await showSlot(tester, '11:00 - 12:00');
+    await tester.tap(find.text('11:00 - 12:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this slot'));
+    await tester.pumpAndSettle();
+    expect(haptics, ['HapticFeedbackType.lightImpact']);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byTooltip('Release slot'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Release slot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Release slot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Slot released'), findsOneWidget);
+    expect(haptics, hasLength(1));
+    await stop(tester);
+  });
+  testWidgets('a rebuilt host callback hears the booking without a reload', (
+    tester,
+  ) async {
+    final repo = SwitchableRepository(testRepository(p));
+    final first = <String>[];
+    final second = <String>[];
+    await tester.pumpWidget(host(repo, onBooked: (b) => first.add(b.id)));
+    await tester.pumpAndSettle();
+    final loads = repo.loadCount;
+    await tester.pumpWidget(host(repo, onBooked: (b) => second.add(b.id)));
+    await tester.pumpAndSettle();
+    expect(repo.loadCount, loads);
+    await showSlot(tester, '09:00 - 10:00');
+    await tester.tap(find.text('09:00 - 10:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this slot'));
+    await tester.pumpAndSettle();
+    expect(first, isEmpty);
+    expect(second, hasLength(1));
+    await stop(tester);
+  });
   testWidgets('switching account removes an open booking sheet', (
     tester,
   ) async {
@@ -616,7 +730,7 @@ void main() {
     final repo = testRepository(p, now: () => later, seed: [testBooking(p)]);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: theme(Brightness.light),
         home: PianoRoomFeature(
           session: student,
           repository: repo,
