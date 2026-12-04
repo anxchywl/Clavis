@@ -5,13 +5,13 @@ import json
 import os
 import re
 import subprocess  # nosec B404
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 KEY_PATTERN = re.compile(
-    r"clavis/(?:daily|pre-deploy)/clavis-([0-9]{8}T[0-9]{6}Z)\.sqlite3\.age"
+    r"clavis/(daily|pre-deploy)/clavis-([0-9]{8}T[0-9]{6}Z)\.sqlite3\.age"
 )
 
 
@@ -30,7 +30,7 @@ def _retention_cutoff(now: datetime) -> str:
     try:
         days = int(os.environ.get("BACKUP_REMOTE_RETENTION_DAYS", "30"))
         if days > 0:
-            return f"{now - timedelta(days=days):%Y%m%dT%H%M%SZ}"
+            return f"{now.astimezone(UTC) - timedelta(days=days):%Y%m%dT%H%M%SZ}"
     except (ValueError, OverflowError):
         pass
     raise OffsiteBackupError(
@@ -38,19 +38,62 @@ def _retention_cutoff(now: datetime) -> str:
     )
 
 
+def _retention_keep() -> int:
+    try:
+        keep = int(os.environ.get("BACKUP_REMOTE_KEEP", "7"))
+        if keep > 0:
+            return keep
+    except ValueError:
+        pass
+    raise OffsiteBackupError("BACKUP_REMOTE_KEEP must be a positive copy count")
+
+
+def _stderr_tail(stderr: str | bytes, env: dict[str, str] | None) -> str:
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode(errors="replace")
+    stderr = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", stderr)
+    stderr = "".join(char for char in stderr if char.isprintable() or char.isspace())
+    settings = os.environ if env is None else env
+    endpoint = settings.get("BACKUP_S3_ENDPOINT", "")
+    sensitive = (
+        endpoint,
+        urlsplit(endpoint).hostname or "",
+        settings.get("BACKUP_S3_BUCKET", ""),
+        settings.get("BACKUP_S3_ACCESS_KEY_ID", ""),
+        settings.get("BACKUP_S3_SECRET_ACCESS_KEY", ""),
+        settings.get("BACKUP_AGE_RECIPIENT", ""),
+        settings.get("AWS_ACCESS_KEY_ID", ""),
+        settings.get("AWS_SECRET_ACCESS_KEY", ""),
+        settings.get("AWS_SESSION_TOKEN", ""),
+        settings.get("AWS_SECURITY_TOKEN", ""),
+    )
+    pattern = "|".join(
+        [r"(?:https?|s3)://[^\s\"'<>]+"]
+        + [
+            re.escape(value)
+            for value in sorted(sensitive, key=len, reverse=True)
+            if value
+        ]
+    )
+    redacted = re.sub(pattern, "[redacted]", stderr, flags=re.IGNORECASE)
+    return " ".join(redacted.split())[-240:]
+
+
 def _run(command: list[str], step: str, env: dict[str, str] | None = None) -> str:
     try:
         return subprocess.run(  # noqa: S603  # nosec B603
             command,
             check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            capture_output=True,
             text=True,
             env=env,
             timeout=900,
         ).stdout
-    except (OSError, subprocess.SubprocessError, UnicodeError):
-        # tool diagnostics can contain storage configuration
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        tail = _stderr_tail(error.stderr or "", env)
+        detail = f": {tail}" if tail else ""
+        raise OffsiteBackupError(f"{step} failed{detail}") from None
+    except (OSError, UnicodeError):
         raise OffsiteBackupError(f"{step} failed") from None
 
 
@@ -112,7 +155,7 @@ class _Storage:
             raise OffsiteBackupError(f"{step} returned invalid data")
         return result
 
-    def upload_and_verify(self, key: str, encrypted: Path) -> None:
+    def upload_and_verify(self, key: str, encrypted: Path) -> datetime:
         size = encrypted.stat().st_size
         checksum = _digest(encrypted)
         self._call(
@@ -137,23 +180,39 @@ class _Storage:
         ):
             raise OffsiteBackupError("checksum mismatch")
 
-    def prune(self, cutoff: str) -> None:
+        modified = result.get("LastModified")
+        if isinstance(modified, str):
+            try:
+                timestamp = datetime.fromisoformat(modified)
+                if timestamp.tzinfo is not None:
+                    return timestamp
+            except ValueError:
+                pass
+        raise OffsiteBackupError("download returned invalid LastModified")
+
+    def prune(self, cutoff: str, keep: int) -> None:
         result = self._call("listing", "list-objects-v2", "--prefix", "clavis/")
         entries = result.get("Contents", [])
         if not isinstance(entries, list):
             raise OffsiteBackupError("listing returned invalid data")
+        folders: dict[str, list[tuple[str, str]]] = {"daily": [], "pre-deploy": []}
         for entry in entries:
             key = entry.get("Key") if isinstance(entry, dict) else None
             if not isinstance(key, str):
                 raise OffsiteBackupError("listing returned invalid data")
             match = KEY_PATTERN.fullmatch(key)
-            if match and match[1] < cutoff:
-                self._call("retention", "delete-object", "--key", key)
+            if match:
+                folders[match[1]].append((match[2], key))
+        for objects in folders.values():
+            for timestamp, key in sorted(objects, reverse=True)[keep:]:
+                if timestamp < cutoff:
+                    self._call("retention", "delete-object", "--key", key)
 
 
 def copy_offsite(source: Path, *, kind: str, now: datetime) -> str:
     recipient = _required("BACKUP_AGE_RECIPIENT")
     cutoff = _retention_cutoff(now)
+    keep = _retention_keep()
     storage = _Storage()
     key = f"clavis/{kind}/{source.name}.age"
     with TemporaryDirectory(prefix=".offsite-", dir=source.parent) as directory:
@@ -163,8 +222,9 @@ def copy_offsite(source: Path, *, kind: str, now: datetime) -> str:
             ["age", "--recipient", recipient, "--output", str(encrypted), str(source)],
             "encryption",
         )
-        storage.upload_and_verify(key, encrypted)
-        storage.prune(cutoff)
+        modified = storage.upload_and_verify(key, encrypted)
+        if now - modified <= timedelta(hours=1):
+            storage.prune(cutoff, keep)
         if kind == "daily":
             status = source.parent / "offsite"
             status.mkdir(exist_ok=True)

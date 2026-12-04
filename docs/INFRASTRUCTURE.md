@@ -128,13 +128,13 @@ The service is one process with one connection. A second replica needs a shared 
 
 ## Off-site backups
 
-After each verified daily or pre-deploy SQLite snapshot, Clavis encrypts the file with `age` and sends it to the private S3 bucket under `clavis/daily/` or `clavis/pre-deploy/`. It stores the ciphertext's SHA-256 as object metadata and downloads the object to compare its byte count and checksum. After verification, it deletes snapshot objects in those two prefixes whose UTC filename timestamp is older than `BACKUP_REMOTE_RETENTION_DAYS`. The daily job prunes both prefixes.
+After each verified daily or pre-deploy SQLite snapshot, Clavis encrypts the file with `age` and sends it to the private S3 bucket under `clavis/daily/` or `clavis/pre-deploy/`. It stores the ciphertext's SHA-256 as object metadata and downloads the object to compare its byte count and checksum. Both runs prune both prefixes after verification. Each retains the newest `BACKUP_REMOTE_KEEP` snapshots per prefix by UTC filename timestamp, regardless of age. Only older snapshots beyond that count and older than `BACKUP_REMOTE_RETENTION_DAYS` are eligible for deletion. Pruning is skipped when the local backup time is more than one hour ahead of the verified object's server `LastModified`. Missing or invalid `LastModified` fails verification without pruning.
 
-An off-site error emits `BACKUP OFFSITE FAILED` with the failed step. The local copy and its rotation have already finished. A local failure still fails the backup command and aborts a pre-deploy backup. A successful off-site run emits `BACKUP OFFSITE OK` with the object key. The daily job updates `/var/backups/clavis/offsite/verified` only after the upload, readback and retention succeed.
+An off-site error emits `BACKUP OFFSITE FAILED` with the failed step and, for tool failures, a short redacted diagnostic when available. The local copy and its rotation have already finished. A local failure still fails the backup command and aborts a pre-deploy backup. A successful off-site run emits `BACKUP OFFSITE OK` with the object key. The daily job updates `/var/backups/clavis/offsite/verified` after successful readback and any applicable pruning.
 
 ### Owner setup
 
-1. Create a private S3-compatible bucket on storage independent of the Clavis host. Scope the backup credentials to list the `clavis/` prefix and put, get and delete objects under `clavis/daily/` and `clavis/pre-deploy/`. If the bucket versions objects, configure expiration of noncurrent versions and delete markers so old copies also expire. Allow outbound HTTPS from the backup container to the storage endpoint.
+1. Create a private S3-compatible bucket on storage independent of the Clavis host. Scope backup credentials to list the `clavis/` prefix and put, get, and delete objects under `clavis/daily/` and `clavis/pre-deploy/`. The checksum verifies the bytes against the object's metadata. A writer who replaces the object can replace that metadata too. Enable object versioning or Object Lock where supported, and keep version deletion and retention-policy changes outside the backup credentials. Set lifecycle expiration for noncurrent versions and delete markers to match your retention policy. Allow outbound HTTPS from the backup container to storage.
 2. Generate an `age` identity and keep its private key in a recovery location independent of the host. Keep old identities until the backups encrypted to them expire. Set these values in `.env.production` from [the example](../deploy/production.env.example).
 
    | Variable | Owner value |
@@ -145,147 +145,52 @@ An off-site error emits `BACKUP OFFSITE FAILED` with the failed step. The local 
    | `BACKUP_S3_BUCKET` | Private backup bucket |
    | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | Scoped backup credentials |
    | `BACKUP_REMOTE_RETENTION_DAYS` | Positive whole days, default `30` |
+   | `BACKUP_REMOTE_KEEP` | Positive minimum copies per remote prefix, default `7` |
    | `BACKUP_KEEP` | Existing local copies per directory, default `14` |
 
-3. Bind-mount `/var/backups/clavis/offsite` read-only in the NUmer monitor and add `clavis-offsite|<monitor mount path>|26` to its `BACKUPS` setting. Create the host directory with owner uid 10001 if the daily job has yet to create it. The `BACKUP STALE clavis-offsite` alert tracks the last successful daily off-site run. If you collect container and deploy logs, alert on `BACKUP OFFSITE FAILED` for immediate failures. Check for a fresh verification marker and run a staging restore from the remote copy after configuring storage.
+3. Bind-mount `/var/backups/clavis/offsite` read-only in the NUmer monitor and add `clavis-offsite|<monitor mount path>|26` to its `BACKUPS` setting. Create the host directory with owner uid 10001 if the daily job has yet to create it. The `BACKUP STALE clavis-offsite` alert tracks the last successful daily off-site run. If you collect container and deploy logs, alert on `BACKUP OFFSITE FAILED` for immediate failures.
+4. Check for a fresh verification marker and run a staging restore from the remote copy. The backup service and its one-off containers have a 128 MB memory limit. In staging, exercise the daily and pre-deploy runs with a representative database and remote object count. Check that encryption, upload, readback, and pruning fit within the limit.
+
+### Restore prerequisites
+
+- Use a trusted recovery machine with a Clavis checkout containing [the restore script](../deploy/restore_offsite.sh). Install a POSIX shell, standard file utilities (including `mktemp` and `tar`), Python 3.11 or newer with SQLite support, AWS CLI v2, and `age`. Use a private, absolute workspace path with an existing writable parent and enough space for the encrypted copy, decrypted database, and temporary install archive.
+- Use Docker with Compose v2 that supports `run --pull never` and `up --wait`. Point it at the destination stack's engine, with permission to stop, run, and start its services. Set `COMPOSE_PROJECT_NAME` if the stack uses a project name other than `clavis`. Have a readable `.env.production` for that stack, or set `ENV_FILE` to its path. Set `DEPLOYMENT_TARGET=shared-host` for the shared proxy deployment and ensure its external network exists. Dedicated mode is the default. Ensure the data volume and the host backup mount are available on that engine, writable by uid 10001, and have room for the restored database and safety copy. Pause deploys and any other database writers until recovery is complete.
+- Export `BACKEND_IMAGE` with an already available, tested image reference on that engine. Use an image that contains the replay module and supports the snapshot schema and the target Firebase configuration. Keep that image reference fixed through the restore. The same image replays deletions, installs the database, and starts the services.
+- For `prepare`, set `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, and `BACKUP_S3_BUCKET` from recovery configuration. Configure the AWS CLI with read-only credentials for the backup prefixes. Set `CLAVIS_RESTORE_KEY` to the selected object key and `CLAVIS_AGE_IDENTITY_FILE` to its readable private identity file. Prefer the most recent usable snapshot. The key timestamp is UTC.
+- For `export`, set `NUMER_FUNCTIONS_DIR` to the NUmer checkout's `functions` directory, with its required Node.js version and dependencies installed. Use authorized Firebase Admin Application Default Credentials with Firestore read access. Export `GCLOUD_PROJECT` for the project holding `accountEvents` and `CLAVIS_ACCOUNT_EVENT_ISSUER` for the exact Firebase token issuer of Clavis's configured project. Ensure the Firebase Admin SDK is pointed at the intended project.
+- If a verified standalone SQLite snapshot taken immediately before the restore is available, set `CLAVIS_PRE_RESTORE_DB` to its path on the recovery machine before running `export`. The safety copy taken by `prepare` can serve this purpose. If the Docker engine is on another machine, transfer the safety copy securely before using it.
 
 ### Download, verify and decrypt
 
-Run the recovery steps in the same shell on a trusted machine with AWS CLI v2, `age`, Python 3 and `sqlite3`. Set `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION` and `BACKUP_S3_BUCKET` from the recovery configuration. Use read-only AWS credentials for the backup prefixes. Set `CLAVIS_RESTORE_KEY` to the selected object's key and `CLAVIS_AGE_IDENTITY_FILE` to the matching private identity file. Prefer the most recent usable snapshot. The key timestamp is UTC.
+Run the script from the Clavis checkout as a separate process. Set `workspace` to the chosen absolute path, which must be new for `prepare`.
 
 ```sh
-set -eu
-umask 077
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-
-aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
-  --output json --no-cli-pager s3api get-object --bucket "$BACKUP_S3_BUCKET" \
-  --key "$CLAVIS_RESTORE_KEY" "$work/backup.age" > "$work/metadata.json" 2>/dev/null || {
-  echo "Clavis backup download failed" >&2
-  exit 1
-}
-python3 - "$work/metadata.json" "$work/backup.age" <<'PY'
-import hashlib
-import json
-import sys
-from pathlib import Path
-
-metadata = json.loads(Path(sys.argv[1]).read_text())
-encrypted = Path(sys.argv[2])
-with encrypted.open('rb') as file:
-    checksum = hashlib.sha256()
-    for block in iter(lambda: file.read(1024 * 1024), b''):
-        checksum.update(block)
-if (encrypted.stat().st_size != metadata['ContentLength']
-        or checksum.hexdigest() != metadata['Metadata']['sha256']):
-    raise SystemExit('Clavis backup size or checksum mismatch')
-PY
-age --decrypt --identity "$CLAVIS_AGE_IDENTITY_FILE" \
-  --output "$work/restored.sqlite3" "$work/backup.age"
-test "$(sqlite3 -readonly "file:$work/restored.sqlite3?immutable=1" 'PRAGMA integrity_check;')" = ok
+./deploy/restore_offsite.sh prepare "$workspace"
 ```
+
+`prepare` downloads the ciphertext, checks its size and SHA-256, decrypts it, and checks SQLite integrity. It then stops the API and daily backup and takes a local safety copy under `/var/backups/clavis/pre-deploy` if the live database exists. If the live database is known to be unreadable, set `CLAVIS_SKIP_SAFETY_BACKUP=1` for `prepare`. Continue after `prepare` succeeds. The verified database stays in the private workspace for later steps. Use a new workspace if you retry `prepare`.
 
 ### Replay account deletions
 
-From the Clavis checkout on the destination, use a tested `BACKEND_IMAGE` available to the Docker engine. Set `DEPLOYMENT_TARGET=shared-host` for a shared-host deployment. Stop the API and daily backup before collecting deletion ids. If the current database is readable, preserve a safety copy and set `CLAVIS_PRE_RESTORE_DB` to its path. If the Docker engine is on a different machine from the recovery workspace, transfer the verified database securely before installing it.
+With both services stopped, export every retained deletion for this Firebase issuer, including those Clavis already acknowledged. If `CLAVIS_PRE_RESTORE_DB` is set, the script also includes the processed deletion IDs from that copy. This can cover events that have expired in NUmer.
 
 ```sh
-clavis_checkout=$PWD
-compose() {
-  if [ "${DEPLOYMENT_TARGET:-dedicated}" = shared-host ]; then
-    set -- -f "$clavis_checkout/docker/docker-compose.shared-host.yml" "$@"
-  fi
-  docker compose --env-file "$clavis_checkout/.env.production" \
-    -f "$clavis_checkout/docker/docker-compose.production.yml" "$@"
-}
-compose stop clavis-backup clavis-api
+./deploy/restore_offsite.sh export "$workspace"
 ```
 
-If a readable live database is available, take the safety copy now.
-
-```sh
-compose run --rm --no-deps -T --entrypoint sh clavis-backup -ec '
-  .venv/bin/python -m app.infrastructure.store.backup --directory /backups/pre-deploy \
-    --keep "$BACKUP_KEEP" --offsite pre-deploy
-'
-```
-
-Replay every deletion for this Firebase issuer newer than the snapshot, including deletions Clavis had already acknowledged. Also include older events absent from the snapshot's `processed_account_events` table. Replaying ids already present is safe. The replay runs the normal Clavis deletion cleanup and records each id in the same transaction. Importing processed ids alone would leave restored bookings and other account data under those subjects.
-
-From NUmer's `functions` directory, use the owner's authorized Firebase Admin credentials. Set `GCLOUD_PROJECT` to the NUmer project holding `accountEvents` and `CLAVIS_ACCOUNT_EVENT_ISSUER` to the exact issuer for Clavis's configured Firebase project. Export all retained deletion ids for that issuer, without filtering on delivery status.
-
-```sh
-node > "$work/deletions.json" <<'JS'
-const admin = require('firebase-admin');
-
-async function exportDeletions() {
-  const { GCLOUD_PROJECT, CLAVIS_ACCOUNT_EVENT_ISSUER } = process.env;
-  if (!GCLOUD_PROJECT || !CLAVIS_ACCOUNT_EVENT_ISSUER) throw new Error();
-  admin.initializeApp({ projectId: GCLOUD_PROJECT });
-  const events = await admin.firestore().collection('accountEvents')
-    .where('type', '==', 'account.deleted').get();
-  const ids = events.docs.filter(event => event.get('issuer') === CLAVIS_ACCOUNT_EVENT_ISSUER)
-    .map(event => event.id);
-  process.stdout.write(JSON.stringify(ids));
-}
-
-exportDeletions().catch(() => {
-  console.error('Clavis deletion export failed');
-  process.exitCode = 1;
-});
-JS
-```
-
-If a database copy from immediately before recovery is available, also export its processed deletion ids. This covers deletions whose NUmer events have expired. Set `CLAVIS_PRE_RESTORE_DB` to that verified copy.
-
-```sh
-sqlite3 -readonly "file:$CLAVIS_PRE_RESTORE_DB?immutable=1" \
-  "SELECT json_group_array(id) FROM processed_account_events WHERE substr(id, 1, 8) = 'deleted_';" \
-  > "$work/processed-deletions.json"
-```
-
-Run the replay from the Clavis checkout for each available export.
-
-```sh
-uv run --directory backend --frozen python -m app.infrastructure.store.replay_account_deletions \
-  --database "$work/restored.sqlite3" < "$work/deletions.json"
-if [ -f "$work/processed-deletions.json" ]; then
-  uv run --directory backend --frozen python -m app.infrastructure.store.replay_account_deletions \
-    --database "$work/restored.sqlite3" < "$work/processed-deletions.json"
-fi
-```
-
-NUmer retains fully delivered events for 90 days. If the available exports leave a gap after the snapshot, keep Clavis offline until the missing deletions have been recovered. NUmer's `functions/scripts/requeue_account_events.js --id <event-id> --apply` can retry failed deliveries when the handler is reachable. Previously acknowledged deliveries must be covered by the export and offline replay.
+Review the resulting `deletions.json` before installation. It must cover every deletion since the selected snapshot, plus any older deletions absent from the snapshot's `processed_account_events` table. NUmer retains fully delivered events for 90 days. If the exports leave a gap, keep Clavis offline until the missing IDs are recovered and added to the JSON array. Replaying IDs already present is safe. The replay applies the normal Clavis deletion cleanup and records each ID in the same transaction.
 
 ### Restore and reopen
 
-Keep both services stopped until the replayed database is installed. The command checks SQLite integrity again before copying into the live volume.
+After verifying deletion coverage, run:
 
 ```sh
-compose run --rm --no-deps -T --entrypoint sh clavis-backup -ec '
-  umask 077
-  scratch=$(mktemp -d /data/.restore.XXXXXX)
-  trap "rm -rf \"$scratch\"" EXIT
-  cat > "$scratch/restored.sqlite3"
-  .venv/bin/python -c "
-from contextlib import closing
-from pathlib import Path
-import sqlite3
-import sys
-
-source = Path(sys.argv[1]).as_uri() + \"?mode=ro&immutable=1\"
-with closing(sqlite3.connect(source, uri=True)) as restored:
-    if restored.execute(\"PRAGMA integrity_check\").fetchall() != [(\"ok\",)]:
-        raise SystemExit(\"Clavis restore integrity check failed\")
-    with closing(sqlite3.connect(\"/data/clavis.sqlite3\")) as live:
-        restored.backup(live)
-" "$scratch/restored.sqlite3"
-' < "$work/restored.sqlite3"
-compose up -d --wait clavis-api clavis-backup
+./deploy/restore_offsite.sh install "$workspace"
 ```
 
-Confirm readiness and check that the restored slots and expected deletion records are present. Verify any pending NUmer deletions are delivered. Remove the recovery workspace when finished.
+The script uses `docker compose run` with `BACKEND_IMAGE` to replay the deletions on a temporary copy. It checks SQLite integrity again and copies the database into the live volume. It starts the API and backup service only after replay and installation succeed. A failed script step cleans its temporary files and preserves the verified database and deletion export in the workspace.
+
+Confirm readiness, check the restored slots and expected deletion records, and verify delivery of any pending NUmer deletions. NUmer's `functions/scripts/requeue_account_events.js --id <event-id> --apply` can retry failed deliveries when the handler is reachable. Remove the private workspace after confirming recovery.
 
 ## Verify changes
 

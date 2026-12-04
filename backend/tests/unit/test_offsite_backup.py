@@ -45,7 +45,10 @@ args = args[args.index("s3api") + 1:]
 command = args[0]
 assert args[args.index("--bucket") + 1] == os.environ["BACKUP_S3_BUCKET"]
 if failure == command:
-    sys.exit(os.environ["BACKUP_S3_BUCKET"] + os.environ["BACKUP_S3_SECRET_ACCESS_KEY"])
+    print("old diagnostic " * 50, file=sys.stderr)
+    sys.exit("request rejected: " + " ".join(os.environ[name] for name in (
+        "BACKUP_S3_ENDPOINT", "BACKUP_S3_BUCKET", "BACKUP_S3_ACCESS_KEY_ID",
+        "BACKUP_S3_SECRET_ACCESS_KEY")) + " <endpoint>")
 if command == "list-objects-v2":
     assert args[args.index("--prefix") + 1] == "clavis/"
     print(json.dumps({"Contents": [{"Key": path.relative_to(directory).as_posix()}
@@ -65,7 +68,9 @@ elif command == "get-object":
     if failure == "checksum":
         content = b"X" + content[1:]
     Path(args[-1]).write_bytes(content)
+    modified = os.environ.get("FAKE_S3_LAST_MODIFIED", "2026-09-21T03:00:00Z")
     print(json.dumps({"ContentLength": len(content),
+                      "LastModified": modified,
                       "Metadata": json.loads(metadata_path.read_text())}))
 elif command == "delete-object":
     object_path.unlink()
@@ -91,6 +96,7 @@ def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("BACKUP_AGE_RECIPIENT", "test-recipient")
     monkeypatch.setenv("AWS_SESSION_TOKEN", "unrelated-token")
     monkeypatch.delenv("BACKUP_REMOTE_RETENTION_DAYS", raising=False)
+    monkeypatch.delenv("BACKUP_REMOTE_KEEP", raising=False)
     return directory
 
 
@@ -135,6 +141,7 @@ def _seed_object(storage: Path, key: str) -> Path:
 def test_daily_backup_encrypts_verifies_and_prunes_only_expired_clavis_objects(
     storage: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("BACKUP_REMOTE_KEEP", "1")
     expired = [
         _seed_object(storage, f"clavis/{kind}/clavis-20260822T025959Z.sqlite3.age")
         for kind in ("daily", "pre-deploy")
@@ -143,6 +150,7 @@ def test_daily_backup_encrypts_verifies_and_prunes_only_expired_clavis_objects(
         _seed_object(storage, key)
         for key in (
             "clavis/daily/clavis-20260822T030000Z.sqlite3.age",
+            "clavis/pre-deploy/clavis-20260920T030000Z.sqlite3.age",
             "clavis/daily/other.sqlite3.age",
             "clavis/daily/extra/clavis-20260801T030000Z.sqlite3.age",
             "another/daily/clavis-20260801T030000Z.sqlite3.age",
@@ -168,14 +176,100 @@ def test_pre_deploy_backup_uses_its_own_prefix_and_configured_retention(
     storage: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BACKUP_REMOTE_RETENTION_DAYS", "2")
+    monkeypatch.setenv("BACKUP_REMOTE_KEEP", "1")
     expired = _seed_object(storage, "clavis/daily/clavis-20260918T030000Z.sqlite3.age")
+    retained = _seed_object(storage, "clavis/daily/clavis-20260919T030000Z.sqlite3.age")
 
     backups = _run_backup(tmp_path, monkeypatch, kind="pre-deploy")
 
     assert (storage / "clavis" / "pre-deploy" / f"{NAME}.age").is_file()
     assert not expired.exists()
+    assert retained.exists()
     assert (backups / NAME).is_file()
     assert not (backups / "offsite").exists()
+
+
+def test_remote_retention_keeps_the_newest_seven_in_each_folder(
+    storage: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for kind in ("daily", "pre-deploy"):
+        for day in (5, 2, 7, 1, 4, 8, 3, 6):
+            _seed_object(
+                storage, f"clavis/{kind}/clavis-202608{day:02}T030000Z.sqlite3.age"
+            )
+
+    _run_backup(tmp_path, monkeypatch)
+
+    for kind, first_retained in (("daily", 3), ("pre-deploy", 2)):
+        for day in range(1, 9):
+            obj = storage / f"clavis/{kind}/clavis-202608{day:02}T030000Z.sqlite3.age"
+            assert obj.exists() == (day >= first_retained)
+
+
+@pytest.mark.parametrize(
+    ("modified", "prunes"),
+    [("2026-09-21T01:59:59Z", False), ("2026-09-21T07:00:00+05:00", True)],
+)
+def test_pruning_checks_local_clock_against_the_verified_object(
+    storage: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    modified: str,
+    prunes: bool,
+) -> None:
+    monkeypatch.setenv("BACKUP_REMOTE_KEEP", "1")
+    monkeypatch.setenv("FAKE_S3_LAST_MODIFIED", modified)
+    if not prunes:
+        monkeypatch.setenv("FAKE_S3_FAILURE", "list-objects-v2")
+    expired = _seed_object(storage, "clavis/daily/clavis-20260801T030000Z.sqlite3.age")
+
+    backups = _run_backup(tmp_path, monkeypatch)
+
+    assert expired.exists() != prunes
+    assert (backups / "offsite" / "verified").is_file()
+
+
+@pytest.mark.parametrize("modified", ["invalid", "2026-09-21T03:00:00"])
+def test_invalid_storage_time_leaves_remote_backups_untouched(
+    storage: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    modified: str,
+) -> None:
+    monkeypatch.setenv("BACKUP_REMOTE_KEEP", "1")
+    monkeypatch.setenv("FAKE_S3_LAST_MODIFIED", modified)
+    expired = _seed_object(storage, "clavis/daily/clavis-20260801T030000Z.sqlite3.age")
+
+    backups = _run_backup(tmp_path, monkeypatch)
+
+    assert expired.exists()
+    assert not (backups / "offsite").exists()
+    assert "download returned invalid LastModified" in capsys.readouterr().err
+
+
+def test_failed_upload_keeps_only_a_short_redacted_diagnostic(
+    storage: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("FAKE_S3_FAILURE", "put-object")
+
+    _run_backup(tmp_path, monkeypatch)
+
+    error = capsys.readouterr().err
+    assert "request rejected: [redacted]" in error
+    assert len(error) < 384
+    assert error.count("\n") == 1
+    for name in (
+        "BACKUP_S3_ENDPOINT",
+        "BACKUP_S3_BUCKET",
+        "BACKUP_S3_ACCESS_KEY_ID",
+        "BACKUP_S3_SECRET_ACCESS_KEY",
+    ):
+        assert os.environ[name] not in error
+    assert "<endpoint>" not in error
 
 
 @pytest.mark.parametrize(
@@ -199,6 +293,7 @@ def test_offsite_failure_is_reported_without_losing_local_backup(
     reason: str,
 ) -> None:
     monkeypatch.setenv("FAKE_S3_FAILURE", failure)
+    monkeypatch.setenv("BACKUP_REMOTE_KEEP", "1")
     expired = _seed_object(storage, "clavis/daily/clavis-20260801T030000Z.sqlite3.age")
 
     backups = _run_backup(tmp_path, monkeypatch)
@@ -224,6 +319,7 @@ def test_offsite_failure_is_reported_without_losing_local_backup(
         ("BACKUP_S3_REGION", ""),
         ("BACKUP_S3_ENDPOINT", "invalid"),
         ("BACKUP_REMOTE_RETENTION_DAYS", "0"),
+        ("BACKUP_REMOTE_KEEP", "0"),
     ],
 )
 def test_bad_offsite_configuration_is_visible_and_local_rotation_still_runs(
