@@ -89,6 +89,19 @@ def test_only_campus_users_can_access_booking_routes(
     assert response.json()["error"]["code"] == "campus_account_required"
 
 
+@pytest.mark.parametrize("verified", [False, None, "true"])
+def test_an_unverified_campus_email_gets_the_campus_refusal(verified: object) -> None:
+    app = create_app(settings(**firebase_env()), firebase_key_source=firebase_keys())
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/v1/clock",
+            headers=bearer(firebase_token(email_verified=verified)),
+        )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "campus_account_required"
+
+
 @pytest.mark.parametrize("domain", ["campus.example", "@nu.edu.kz"])
 def test_an_environment_override_cannot_change_the_campus_domain(
     domain: str, monkeypatch: pytest.MonkeyPatch
@@ -124,7 +137,6 @@ def test_an_environment_override_cannot_change_the_campus_domain(
             id="wrong issuer",
         ),
         pytest.param(firebase_token(exp=int(time.time()) - 300), id="expired"),
-        pytest.param(firebase_token(email_verified=False), id="unverified email"),
         pytest.param(
             hs256_token(firebase_claims(), b"s" * 32),
             id="hs256",

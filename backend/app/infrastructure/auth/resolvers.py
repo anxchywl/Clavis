@@ -143,7 +143,7 @@ class FirebasePrincipalResolver:
                 "Sign-in cannot be verified right now.",
             ) from error
         local_part, _, domain = (claims.email or "").partition("@")
-        if not local_part or domain.lower() != "nu.edu.kz":
+        if not claims.email_verified or not local_part or domain.lower() != "nu.edu.kz":
             raise ForbiddenError(
                 "campus_account_required",
                 "A verified @nu.edu.kz email is required.",
@@ -177,6 +177,7 @@ def create_firebase_resolver(
         project_id=project_id,
         key_source=key_source,
         roles_claim=settings.firebase_roles_claim,
+        require_verified_email=False,
     )
     resolver = FirebasePrincipalResolver(
         verifier, operator_role=settings.firebase_operator_role
