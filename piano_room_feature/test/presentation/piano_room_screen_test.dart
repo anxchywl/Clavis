@@ -54,7 +54,8 @@ ThemeData theme(Brightness brightness) =>
     NumerTheme.build(seed: Colors.indigo, brightness: brightness);
 
 const campusRefusal =
-    'The piano room is for students with a verified @nu.edu.kz account.';
+    'The piano room is for students with a verified @nu.edu.kz account.\n'
+    'Verify your @nu.edu.kz email, then reopen Piano room.';
 const serviceOutage = 'Piano room is unavailable right now, try again later.';
 
 void main() {
@@ -109,13 +110,15 @@ void main() {
     ('en', campusRefusal, serviceOutage, 'Retry'),
     (
       'ru',
-      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.',
+      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.\n'
+          'Подтвердите почту @nu.edu.kz и снова откройте фортепианную комнату.',
       'Фортепианная комната сейчас недоступна. Попробуйте позже.',
       'Повторить',
     ),
     (
       'kk',
-      'Фортепиано бөлмесі @nu.edu.kz доменіндегі расталған аккаунты бар студенттерге арналған.',
+      'Фортепиано бөлмесі @nu.edu.kz доменіндегі расталған аккаунты бар студенттерге арналған.\n'
+          '@nu.edu.kz поштаңызды растаған соң, фортепиано бөлмесін қайта ашыңыз.',
       'Фортепиано бөлмесі қазір қолжетімсіз. Кейінірек қайталап көріңіз.',
       'Қайталау',
     ),
@@ -141,9 +144,18 @@ void main() {
 
       expect(find.text(refusal), findsOneWidget);
       expect(find.text(retry), findsNothing);
+      repo.loadFailure = null;
       clock = clock.add(const Duration(seconds: 3));
       await tester.pump(const Duration(seconds: 3));
       expect(repo.loadCount, 1);
+      expect(find.text(refusal), findsOneWidget);
+      await stop(tester);
+
+      await tester.pumpWidget(host(repo, locale: Locale(locale)));
+      await tester.pumpAndSettle();
+      expect(find.text(refusal), findsNothing);
+      expect(find.text('09:00 - 10:00'), findsOneWidget);
+      expect(repo.loadCount, 2);
       await stop(tester);
     });
 

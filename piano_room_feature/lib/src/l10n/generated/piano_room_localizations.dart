@@ -400,7 +400,7 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @campusAccountRequired.
   ///
   /// In en, this message translates to:
-  /// **'The piano room is for students with a verified @nu.edu.kz account.'**
+  /// **'The piano room is for students with a verified @nu.edu.kz account.\nVerify your @nu.edu.kz email, then reopen Piano room.'**
   String get campusAccountRequired;
 
   /// No description provided for @genericError.

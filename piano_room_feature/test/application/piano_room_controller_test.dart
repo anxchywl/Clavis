@@ -293,6 +293,26 @@ void main() {
     },
   );
   test(
+    'a campus refusal discards loads queued during week navigation',
+    () async {
+      final repo = DelayedRepository();
+      final c = controller(repo);
+      addTearDown(c.dispose);
+      final initial = c.load();
+      final next = c.moveWeek(1);
+      final back = c.moveWeek(-1);
+      repo.loads.single.completeError(
+        const PianoRoomFailure(PianoRoomFailureCode.campusAccountRequired),
+      );
+
+      await Future<void>.delayed(Duration.zero);
+
+      expect(c.loadFailure, PianoRoomFailureCode.campusAccountRequired);
+      expect(repo.loads, hasLength(1));
+      await Future.wait([initial, next, back]);
+    },
+  );
+  test(
     'changing weeks discards older responses and preserves selected weekday',
     () async {
       final repo = DelayedRepository();

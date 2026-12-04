@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -95,7 +96,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     Future<http.Response> attempt() async {
       final request = http.Request(method, baseUri.resolve(path))
         ..headers.addAll({
-          'Authorization': 'Bearer ${await idToken()}',
+          'Authorization': 'Bearer ${await _requestToken()}',
           'Accept': 'application/json',
           'Idempotency-Key': ?idempotencyKey,
         });
@@ -121,6 +122,29 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     return decoded['data'];
   }
 
+  Future<String> _requestToken() async {
+    try {
+      return await idToken();
+    } on Exception catch (error) {
+      if (error is! TimeoutException &&
+          error is! SocketException &&
+          error is! http.ClientException &&
+          !_hasNetworkAuthCode(error)) {
+        rethrow;
+      }
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    }
+  }
+
+  bool _hasNetworkAuthCode(Exception error) {
+    // the host owns its auth sdk and may report network errors by code
+    try {
+      return (error as dynamic).code == 'network-request-failed';
+    } on NoSuchMethodError {
+      return false;
+    }
+  }
+
   Future<http.Response> _exchange(http.Request request) async {
     try {
       return await http.Response.fromStream(
@@ -129,7 +153,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     } on http.ClientException {
       throw const PianoRoomFailure(PianoRoomFailureCode.offline);
     } on TimeoutException {
-      throw const PianoRoomFailure(PianoRoomFailureCode.serviceUnavailable);
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
     }
   }
 
@@ -148,6 +172,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
   }
 
+  // keep raw server text out of the ui so failures use localized copy
   PianoRoomFailureCode _failureOf(int status, Object? decoded) {
     if (status >= 500 && status < 600) {
       return PianoRoomFailureCode.serviceUnavailable;

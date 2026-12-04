@@ -195,7 +195,7 @@ class PianoRoomLocalizationsRu extends PianoRoomLocalizations {
 
   @override
   String get campusAccountRequired =>
-      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.';
+      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.\nПодтвердите почту @nu.edu.kz и снова откройте фортепианную комнату.';
 
   @override
   String get genericError =>

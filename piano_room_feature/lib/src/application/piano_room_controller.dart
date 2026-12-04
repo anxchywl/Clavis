@@ -113,7 +113,9 @@ class PianoRoomController extends ChangeNotifier {
         final monday = selectedWeek;
         _loadingWeek = monday;
         await _loadWeek(monday);
-      } while (!_disposed && (_loadQueued || _loadingWeek != selectedWeek));
+      } while (!_disposed &&
+          canRetryLoad &&
+          (_loadQueued || _loadingWeek != selectedWeek));
     } finally {
       _loadRunning = false;
       _loadingWeek = null;
