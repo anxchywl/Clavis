@@ -159,11 +159,15 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
   String get empty => 'No schedule is available for this week.';
 
   @override
-  String get retry => 'Try again';
+  String get retry => 'Retry';
 
   @override
   String get offline =>
       'You are offline. Reconnect and try again. Availability has not been verified.';
+
+  @override
+  String get serviceUnavailable =>
+      'Piano room is unavailable right now, try again later.';
 
   @override
   String get conflict =>
@@ -187,7 +191,7 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
 
   @override
   String get campusAccountRequired =>
-      'Sign in with a verified @nu.edu.kz email.';
+      'The piano room is for students with a verified @nu.edu.kz account.';
 
   @override
   String get genericError =>

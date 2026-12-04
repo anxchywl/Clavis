@@ -48,6 +48,8 @@ class PianoRoomController extends ChangeNotifier {
 
   BookingWindowStatus get window => policy.window(selectedWeek, now());
   bool get hasStaleData => week != null && loadFailure != null;
+  bool get canRetryLoad =>
+      loadFailure != PianoRoomFailureCode.campusAccountRequired;
 
   bool eligible(PianoRoomSlot slot) =>
       phase == SchedulePhase.ready &&
@@ -68,7 +70,7 @@ class PianoRoomController extends ChangeNotifier {
   }
 
   Future<void> moveWeek(int offset) async {
-    if (offset == 0 || _disposed) return;
+    if (offset == 0 || _disposed || !canRetryLoad) return;
     selectedWeek = policy.shiftDays(selectedWeek, offset * 7);
     _generation++;
     confirmedBooking = null;
@@ -77,7 +79,7 @@ class PianoRoomController extends ChangeNotifier {
   }
 
   Future<void> load({bool preserveData = true}) {
-    if (_disposed) return Future.value();
+    if (_disposed || !canRetryLoad) return Future.value();
     final hasSelectedWeek = week?.monday == selectedWeek;
     if (preserveData && hasSelectedWeek) {
       refreshing = true;
@@ -127,7 +129,7 @@ class PianoRoomController extends ChangeNotifier {
         studentId: session.studentId,
         policy: policy,
       );
-      if (_disposed || monday != selectedWeek) return;
+      if (_disposed || monday != selectedWeek || !canRetryLoad) return;
       week = result;
       phase = result.days.isEmpty ? SchedulePhase.empty : SchedulePhase.ready;
       loadFailure = null;
@@ -143,10 +145,12 @@ class PianoRoomController extends ChangeNotifier {
   }
 
   void _applyLoadFailure(DateTime monday, PianoRoomFailureCode code) {
-    if (_disposed || monday != selectedWeek) return;
+    if (_disposed || monday != selectedWeek || !canRetryLoad) return;
     loadFailure = code;
     refreshing = false;
-    if (week?.monday != monday) {
+    if (!canRetryLoad ||
+        week?.monday != monday ||
+        phase == SchedulePhase.empty) {
       week = null;
       phase = SchedulePhase.failed;
     }
@@ -165,7 +169,8 @@ class PianoRoomController extends ChangeNotifier {
 
   bool get canRetryMutation =>
       mutationFailure == null ||
-      mutationFailure == PianoRoomFailureCode.offline;
+      mutationFailure == PianoRoomFailureCode.offline ||
+      mutationFailure == PianoRoomFailureCode.serviceUnavailable;
 
   void clearOutcome() {
     mutationFailure = null;
@@ -227,7 +232,17 @@ class PianoRoomController extends ChangeNotifier {
         submitting = false;
         if (generation == _generation) {
           if (accepted) confirmedBooking = booking;
-          await load();
+          if (mutationFailure == PianoRoomFailureCode.campusAccountRequired) {
+            _applyLoadFailure(
+              selectedWeek,
+              PianoRoomFailureCode.campusAccountRequired,
+            );
+          }
+          if (canRetryLoad) {
+            await load();
+          } else {
+            notifyListeners();
+          }
         } else {
           notifyListeners();
         }

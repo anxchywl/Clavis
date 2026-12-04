@@ -129,7 +129,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     } on http.ClientException {
       throw const PianoRoomFailure(PianoRoomFailureCode.offline);
     } on TimeoutException {
-      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+      throw const PianoRoomFailure(PianoRoomFailureCode.serviceUnavailable);
     }
   }
 
@@ -148,13 +148,15 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
   }
 
-  // raw server text is never shown; only the code decides which message the
-  // ui picks, and an unknown code is a generic failure
   PianoRoomFailureCode _failureOf(int status, Object? decoded) {
+    if (status >= 500 && status < 600) {
+      return PianoRoomFailureCode.serviceUnavailable;
+    }
     final error = decoded is Map<String, dynamic> ? decoded['error'] : null;
     final code = error is Map<String, dynamic> ? error['code'] : null;
     return switch (code) {
-      'campus_account_required' => PianoRoomFailureCode.campusAccountRequired,
+      'campus_account_required' when status == 403 =>
+        PianoRoomFailureCode.campusAccountRequired,
       'slot_taken' => PianoRoomFailureCode.conflict,
       'quota_exceeded' => PianoRoomFailureCode.quota,
       'booking_window_closed' => PianoRoomFailureCode.windowClosed,
@@ -166,10 +168,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
       'slot_invalid' ||
       'week_invalid' ||
       'request_validation_failed' => PianoRoomFailureCode.invalidRequest,
-      _ =>
-        status == 502 || status == 503 || status == 504
-            ? PianoRoomFailureCode.offline
-            : PianoRoomFailureCode.unavailable,
+      _ => PianoRoomFailureCode.unavailable,
     };
   }
 

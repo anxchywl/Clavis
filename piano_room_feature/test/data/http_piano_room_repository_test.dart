@@ -217,9 +217,14 @@ void main() {
             PianoRoomFailureCode.invalidRequest,
         error(404, 'booking_not_found'): PianoRoomFailureCode.unavailable,
         error(401, 'token_invalid'): PianoRoomFailureCode.unavailable,
-        error(500, 'internal_error'): PianoRoomFailureCode.unavailable,
+        error(403, 'operator_required'): PianoRoomFailureCode.unavailable,
+        error(500, 'internal_error'): PianoRoomFailureCode.serviceUnavailable,
         http.Response('<html>bad gateway</html>', 502):
-            PianoRoomFailureCode.offline,
+            PianoRoomFailureCode.serviceUnavailable,
+        error(503, 'keys_unavailable'): PianoRoomFailureCode.serviceUnavailable,
+        error(503, 'identity_unavailable'):
+            PianoRoomFailureCode.serviceUnavailable,
+        http.Response('', 504): PianoRoomFailureCode.serviceUnavailable,
       };
       for (final entry in cases.entries) {
         client.handler = (_) => entry.key;
@@ -232,16 +237,19 @@ void main() {
     },
   );
 
-  test('a lost connection or a slow server reads as offline', () async {
+  test('a lost connection reads as offline', () async {
     client.handler = (_) => throw http.ClientException('connection reset');
     await expectLater(
       repository().loadWeek(monday),
       throwsA(failure(PianoRoomFailureCode.offline)),
     );
+  });
+
+  test('a request timeout reads as temporary unavailability', () async {
     client.handler = (_) => Completer<http.Response>().future;
     await expectLater(
       repository().loadWeek(monday),
-      throwsA(failure(PianoRoomFailureCode.offline)),
+      throwsA(failure(PianoRoomFailureCode.serviceUnavailable)),
     );
   });
 

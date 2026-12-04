@@ -170,6 +170,10 @@ class PianoRoomLocalizationsRu extends PianoRoomLocalizations {
       'Нет подключения. Восстановите соединение и повторите попытку. Доступность мест не проверена.';
 
   @override
+  String get serviceUnavailable =>
+      'Фортепианная комната сейчас недоступна. Попробуйте позже.';
+
+  @override
   String get conflict =>
       'Это время уже заняли. Расписание обновлено; выберите другое время.';
 
@@ -191,7 +195,7 @@ class PianoRoomLocalizationsRu extends PianoRoomLocalizations {
 
   @override
   String get campusAccountRequired =>
-      'Войдите с подтверждённой почтой @nu.edu.kz.';
+      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.';
 
   @override
   String get genericError =>

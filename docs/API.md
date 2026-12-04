@@ -57,10 +57,10 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | `operator_required`, `account_suspended` | 403 | unavailable |
 | `attendance_too_early`, `attendance_invalid`, `weekly_limit_invalid` | 409, 422 | operator only |
 | `request_body_too_large` | 413 | unavailable |
-| `database_unavailable`, `identity_unavailable` | 503 | offline |
-| `internal_error` | 500 | unavailable |
+| `database_unavailable`, `identity_unavailable` | 503 | serviceUnavailable |
+| `internal_error` | 500 | serviceUnavailable |
 
-A connection failure, a timeout, or a 502, 503 or 504 counts as offline. Another student's booking returns `booking_not_found`, not a 403, so a request cannot confirm that a booking id exists.
+A connection failure maps to `offline`. Any 5xx response or request timeout maps to `serviceUnavailable`. Another student's booking returns `booking_not_found`, not a 403, so a request cannot confirm that a booking id exists.
 
 ## How a booking is committed
 

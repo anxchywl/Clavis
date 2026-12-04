@@ -14,9 +14,10 @@ class SwitchableRepository implements PianoRoomRepository {
 
   final PianoRoomRepository inner;
   PianoRoomFailure? loadFailure;
+  PianoRoomFailure? mutationFailure;
   bool failLoadsAfterBook = false;
   int loadCount = 0;
-  int bookCount = 0;
+  final List<String> bookRequestIds = [];
 
   @override
   Future<PianoRoomWeek> loadWeek(DateTime monday) {
@@ -31,7 +32,9 @@ class SwitchableRepository implements PianoRoomRepository {
     required String slotId,
     required String requestId,
   }) async {
-    bookCount++;
+    bookRequestIds.add(requestId);
+    final failure = mutationFailure;
+    if (failure != null) throw failure;
     final booking = await inner.book(slotId: slotId, requestId: requestId);
     if (failLoadsAfterBook) {
       loadFailure = const PianoRoomFailure(PianoRoomFailureCode.offline);
@@ -40,11 +43,19 @@ class SwitchableRepository implements PianoRoomRepository {
   }
 
   @override
-  Future<void> release(String bookingId) => inner.release(bookingId);
+  Future<void> release(String bookingId) async {
+    final failure = mutationFailure;
+    if (failure != null) throw failure;
+    await inner.release(bookingId);
+  }
 }
 
 ThemeData theme(Brightness brightness) =>
     NumerTheme.build(seed: Colors.indigo, brightness: brightness);
+
+const campusRefusal =
+    'The piano room is for students with a verified @nu.edu.kz account.';
+const serviceOutage = 'Piano room is unavailable right now, try again later.';
 
 void main() {
   final p = testPolicy();
@@ -94,23 +105,65 @@ void main() {
     await tester.pump();
   }
 
-  for (final (locale, message) in [
-    ('en', 'Sign in with a verified @nu.edu.kz email.'),
-    ('ru', 'Войдите с подтверждённой почтой @nu.edu.kz.'),
-    ('kk', 'Расталған @nu.edu.kz поштасымен кіріңіз.'),
+  for (final (locale, refusal, outage, retry) in [
+    ('en', campusRefusal, serviceOutage, 'Retry'),
+    (
+      'ru',
+      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.',
+      'Фортепианная комната сейчас недоступна. Попробуйте позже.',
+      'Повторить',
+    ),
+    (
+      'kk',
+      'Фортепиано бөлмесі @nu.edu.kz доменіндегі расталған аккаунты бар студенттерге арналған.',
+      'Фортепиано бөлмесі қазір қолжетімсіз. Кейінірек қайталап көріңіз.',
+      'Қайталау',
+    ),
   ]) {
-    testWidgets('a campus account refusal is explained in $locale', (
+    testWidgets('a campus account refusal stops schedule retries in $locale', (
       tester,
     ) async {
+      var clock = now;
       final repo = SwitchableRepository(testRepository(p))
         ..loadFailure = const PianoRoomFailure(
           PianoRoomFailureCode.campusAccountRequired,
         );
 
+      await tester.pumpWidget(
+        host(
+          repo,
+          locale: Locale(locale),
+          clock: () => clock,
+          refreshInterval: const Duration(seconds: 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(refusal), findsOneWidget);
+      expect(find.text(retry), findsNothing);
+      clock = clock.add(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 3));
+      expect(repo.loadCount, 1);
+      await stop(tester);
+    });
+
+    testWidgets('a service outage offers schedule retry in $locale', (
+      tester,
+    ) async {
+      final repo = SwitchableRepository(testRepository(p))
+        ..loadFailure = const PianoRoomFailure(
+          PianoRoomFailureCode.serviceUnavailable,
+        );
       await tester.pumpWidget(host(repo, locale: Locale(locale)));
       await tester.pumpAndSettle();
 
-      expect(find.text(message), findsOneWidget);
+      expect(find.text(outage), findsOneWidget);
+      repo.loadFailure = null;
+      await tester.tap(find.text(retry));
+      await tester.pumpAndSettle();
+      expect(find.text(outage), findsNothing);
+      expect(find.text('09:00 - 10:00'), findsOneWidget);
+      expect(repo.loadCount, 2);
       await stop(tester);
     });
   }
@@ -177,7 +230,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(repo.loadCount, countAfterFailure);
       repo.loadFailure = null;
-      await tester.tap(find.text('Try again'));
+      await tester.tap(find.text('Retry'));
       await tester.pump();
       expect(find.text('0 of 2 weekly slots used'), findsOneWidget);
       await tester.pump();
@@ -389,8 +442,94 @@ void main() {
     await tester.tap(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(repo.bookCount, 1);
+    expect(repo.bookRequestIds, hasLength(1));
     expect(find.text('Booking confirmed'), findsOneWidget);
+    await stop(tester);
+  });
+  testWidgets('an outage retry reuses the booking request key', (tester) async {
+    final repo = SwitchableRepository(testRepository(p))
+      ..mutationFailure = const PianoRoomFailure(
+        PianoRoomFailureCode.serviceUnavailable,
+      );
+    await tester.pumpWidget(host(repo));
+    await tester.pumpAndSettle();
+    await showSlot(tester, '09:00 - 10:00');
+    await tester.tap(find.text('09:00 - 10:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this slot'));
+    await tester.pumpAndSettle();
+    expect(find.text(serviceOutage), findsOneWidget);
+
+    repo.mutationFailure = null;
+    await tester.ensureVisible(find.text('Retry'));
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Booking confirmed'), findsOneWidget);
+    expect(repo.bookRequestIds, hasLength(2));
+    expect(repo.bookRequestIds.last, repo.bookRequestIds.first);
+    await stop(tester);
+  });
+  testWidgets('a campus refusal ends a booking without refreshing', (
+    tester,
+  ) async {
+    final repo = SwitchableRepository(testRepository(p))
+      ..mutationFailure = const PianoRoomFailure(
+        PianoRoomFailureCode.campusAccountRequired,
+      );
+    await tester.pumpWidget(host(repo));
+    await tester.pumpAndSettle();
+    await showSlot(tester, '09:00 - 10:00');
+    await tester.tap(find.text('09:00 - 10:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Book this slot'));
+    await tester.pumpAndSettle();
+    expect(find.text(campusRefusal), findsWidgets);
+    expect(find.text('Book this slot'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    expect(repo.loadCount, 1);
+
+    await tester.ensureVisible(find.text('Cancel'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text(campusRefusal), findsOneWidget);
+    expect(find.byTooltip('Next week'), findsNothing);
+    expect(repo.bookRequestIds, hasLength(1));
+    await stop(tester);
+  });
+  testWidgets('a campus refusal on refresh closes off booking actions', (
+    tester,
+  ) async {
+    var clock = now;
+    final repo = SwitchableRepository(testRepository(p));
+    await tester.pumpWidget(
+      host(
+        repo,
+        clock: () => clock,
+        refreshInterval: const Duration(seconds: 1),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await showSlot(tester, '09:00 - 10:00');
+    await tester.tap(find.text('09:00 - 10:00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Book this slot'), findsOneWidget);
+
+    repo.loadFailure = const PianoRoomFailure(
+      PianoRoomFailureCode.campusAccountRequired,
+    );
+    clock = clock.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(campusRefusal),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Book this slot'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    expect(repo.bookRequestIds, isEmpty);
     await stop(tester);
   });
   testWidgets(
@@ -454,10 +593,13 @@ void main() {
     expect(find.text('Unavailable'), findsWidgets);
     await stop(tester);
   });
-  testWidgets('own release flow restores quota and exposes released status', (
+  testWidgets('a release retries after an outage and restores quota', (
     tester,
   ) async {
-    final repo = testRepository(p, seed: [testBooking(p)]);
+    final repo = SwitchableRepository(testRepository(p, seed: [testBooking(p)]))
+      ..mutationFailure = const PianoRoomFailure(
+        PianoRoomFailureCode.serviceUnavailable,
+      );
     await tester.pumpWidget(host(repo));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -470,6 +612,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Release this slot?'), findsOneWidget);
     await tester.tap(find.text('Release slot'));
+    await tester.pumpAndSettle();
+    expect(find.text(serviceOutage), findsOneWidget);
+    repo.mutationFailure = null;
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Slot released'), findsOneWidget);
     await tester.tap(find.text('Done'));
@@ -490,14 +636,14 @@ void main() {
     expect(find.text('Booking status is unavailable'), findsNothing);
     repo.offline = false;
     repo.emptySchedule = true;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(
       find.text('No schedule is available for this week.'),
       findsOneWidget,
     );
     repo.emptySchedule = false;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Your weekly limit has been reduced.'),

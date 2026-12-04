@@ -346,7 +346,7 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @retry.
   ///
   /// In en, this message translates to:
-  /// **'Try again'**
+  /// **'Retry'**
   String get retry;
 
   /// No description provided for @offline.
@@ -354,6 +354,12 @@ abstract class PianoRoomLocalizations {
   /// In en, this message translates to:
   /// **'You are offline. Reconnect and try again. Availability has not been verified.'**
   String get offline;
+
+  /// No description provided for @serviceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Piano room is unavailable right now, try again later.'**
+  String get serviceUnavailable;
 
   /// No description provided for @conflict.
   ///
@@ -394,7 +400,7 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @campusAccountRequired.
   ///
   /// In en, this message translates to:
-  /// **'Sign in with a verified @nu.edu.kz email.'**
+  /// **'The piano room is for students with a verified @nu.edu.kz account.'**
   String get campusAccountRequired;
 
   /// No description provided for @genericError.

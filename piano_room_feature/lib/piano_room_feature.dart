@@ -60,7 +60,9 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
     final instant = widget.now();
     if (!resumed && instant == _lastTick) return;
     _lastTick = instant;
-    if (_controller.submitting || _controller.phase == SchedulePhase.loading) {
+    if (_controller.submitting ||
+        _controller.phase == SchedulePhase.loading ||
+        !_controller.canRetryLoad) {
       return;
     }
     if (resumed ||

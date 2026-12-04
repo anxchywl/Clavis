@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:numer_ui/compat.dart';
 
 import '../application/piano_room_controller.dart';
+import '../domain/piano_room_failure.dart';
 import '../domain/piano_room_models.dart';
 import '../l10n/piano_room_strings.dart';
 import 'piano_room_formatting.dart';
@@ -101,7 +102,7 @@ class _BookingSheetState extends State<BookingSheet> {
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
-        final failure = c.mutationFailure;
+        final failure = c.canRetryLoad ? c.mutationFailure : c.loadFailure;
         return PopScope(
           canPop: !_busy,
           child: Column(
@@ -163,15 +164,26 @@ class _BookingSheetState extends State<BookingSheet> {
                 ],
                 if (_busy) Semantics(liveRegion: true, label: s.submitting),
                 AppSpacing.verticalXl,
-                _SheetActions(
-                  primaryLabel: releasing ? s.release : s.confirm,
-                  destructive: releasing,
-                  busy: _busy,
-                  loadingHint: s.loadingHint,
-                  onPrimary: !_busy && c.canRetryMutation ? _submit : null,
-                  cancelLabel: s.cancel,
-                  onCancel: _busy ? null : () => Navigator.of(context).pop(),
-                ),
+                if (failure == PianoRoomFailureCode.campusAccountRequired)
+                  RoomTextAction(
+                    label: s.cancel,
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  )
+                else
+                  _SheetActions(
+                    primaryLabel:
+                        failure == PianoRoomFailureCode.serviceUnavailable
+                        ? s.retry
+                        : releasing
+                        ? s.release
+                        : s.confirm,
+                    destructive: releasing,
+                    busy: _busy,
+                    loadingHint: s.loadingHint,
+                    onPrimary: !_busy && c.canRetryMutation ? _submit : null,
+                    cancelLabel: s.cancel,
+                    onCancel: _busy ? null : () => Navigator.of(context).pop(),
+                  ),
               ] else ...[
                 if (c.hasStaleData) ...[
                   AppSpacing.verticalDf,
