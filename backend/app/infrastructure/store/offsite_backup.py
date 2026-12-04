@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess  # nosec B404
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -48,7 +50,7 @@ def _retention_keep() -> int:
     raise OffsiteBackupError("BACKUP_REMOTE_KEEP must be a positive copy count")
 
 
-def _stderr_tail(stderr: str | bytes, env: dict[str, str] | None) -> str:
+def stderr_tail(stderr: str | bytes, env: dict[str, str] | None) -> str:
     if isinstance(stderr, bytes):
         stderr = stderr.decode(errors="replace")
     stderr = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", stderr)
@@ -90,7 +92,7 @@ def _run(command: list[str], step: str, env: dict[str, str] | None = None) -> st
             timeout=900,
         ).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        tail = _stderr_tail(error.stderr or "", env)
+        tail = stderr_tail(error.stderr or "", env)
         detail = f": {tail}" if tail else ""
         raise OffsiteBackupError(f"{step} failed{detail}") from None
     except (OSError, UnicodeError):
@@ -209,12 +211,21 @@ class _Storage:
                     self._call("retention", "delete-object", "--key", key)
 
 
+# the age limit spares a run that is still working in the same directory
+def _remove_stale_work(directory: Path, now: datetime) -> None:
+    cutoff = (now - timedelta(days=1)).timestamp()
+    for work in directory.glob(".offsite-*"):
+        if work.is_dir() and work.stat().st_mtime < cutoff:
+            shutil.rmtree(work)
+
+
 def copy_offsite(source: Path, *, kind: str, now: datetime) -> str:
     recipient = _required("BACKUP_AGE_RECIPIENT")
     cutoff = _retention_cutoff(now)
     keep = _retention_keep()
     storage = _Storage()
     key = f"clavis/{kind}/{source.name}.age"
+    _remove_stale_work(source.parent, now)
     with TemporaryDirectory(prefix=".offsite-", dir=source.parent) as directory:
         work = Path(directory)
         encrypted = work / "backup.age"
@@ -225,6 +236,12 @@ def copy_offsite(source: Path, *, kind: str, now: datetime) -> str:
         modified = storage.upload_and_verify(key, encrypted)
         if now - modified <= timedelta(hours=1):
             storage.prune(cutoff, keep)
+        else:
+            print(
+                "BACKUP OFFSITE PRUNE SKIPPED: "
+                "backup time is more than one hour ahead of storage",
+                file=sys.stderr,
+            )
         if kind == "daily":
             status = source.parent / "offsite"
             status.mkdir(exist_ok=True)

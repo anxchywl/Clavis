@@ -5,7 +5,7 @@ import os
 import sqlite3
 import sys
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -114,7 +114,7 @@ def _run_backup(
         db.execute("CREATE TABLE sentinel (value TEXT)")
         db.execute("INSERT INTO sentinel VALUES ('before-backup')")
     directory = tmp_path / "backups"
-    directory.mkdir()
+    directory.mkdir(exist_ok=True)
     (directory / "clavis-20260920T030000Z.sqlite3").touch()
     backup.main(
         [
@@ -214,6 +214,7 @@ def test_pruning_checks_local_clock_against_the_verified_object(
     storage: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     modified: str,
     prunes: bool,
 ) -> None:
@@ -227,6 +228,42 @@ def test_pruning_checks_local_clock_against_the_verified_object(
 
     assert expired.exists() != prunes
     assert (backups / "offsite" / "verified").is_file()
+    assert ("BACKUP OFFSITE PRUNE SKIPPED" in capsys.readouterr().err) != prunes
+
+
+def test_leftovers_of_a_killed_run_are_removed_after_a_day(
+    storage: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backups = tmp_path / "backups"
+    stale = backups / ".offsite-stale"
+    recent = backups / ".offsite-recent"
+    for work, age in ((stale, timedelta(hours=25)), (recent, timedelta(hours=23))):
+        work.mkdir(parents=True)
+        (work / "backup.age").touch()
+        modified = (NOW - age).timestamp()
+        os.utime(work, (modified, modified))
+
+    _run_backup(tmp_path, monkeypatch)
+
+    assert not stale.exists()
+    assert (recent / "backup.age").is_file()
+
+
+def test_an_invalid_value_is_reported_without_its_content(
+    storage: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def refuse(source: Path, *, kind: str, now: datetime) -> str:
+        raise ValueError("test-secret")
+
+    monkeypatch.setattr(backup, "copy_offsite", refuse)
+
+    backups = _run_backup(tmp_path, monkeypatch)
+
+    assert capsys.readouterr().err == ("BACKUP OFFSITE FAILED: invalid backup value\n")
+    assert sorted(backups.iterdir()) == [backups / NAME]
 
 
 @pytest.mark.parametrize("modified", ["invalid", "2026-09-21T03:00:00"])

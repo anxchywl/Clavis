@@ -17,7 +17,8 @@ esac
 
 repo_dir=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
 env_file=${ENV_FILE:-$repo_dir/.env.production}
-target=${DEPLOYMENT_TARGET:-dedicated}
+# shellcheck source=deploy/detect_target.sh
+. "$repo_dir/deploy/detect_target.sh"
 
 compose() {
   if [ "$target" = shared-host ]; then
@@ -31,6 +32,7 @@ case "$action" in
     : "${BACKEND_IMAGE:?set BACKEND_IMAGE to the tested local image}"
     export BACKEND_IMAGE
     [ -r "$env_file" ] || fail 'the production Compose environment file must be readable'
+    target=${DEPLOYMENT_TARGET:-$(detect_target)}
     case "$target" in
       dedicated|shared-host) ;;
       *) fail 'DEPLOYMENT_TARGET must be dedicated or shared-host' ;;
@@ -61,8 +63,20 @@ case "$action" in
   prepare)
     aws --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" \
       --output json --no-cli-pager s3api get-object --bucket "$BACKUP_S3_BUCKET" \
-      --key "$CLAVIS_RESTORE_KEY" "$scratch/backup.age" > "$scratch/metadata.json" 2>/dev/null ||
-      fail 'Clavis backup download failed'
+      --key "$CLAVIS_RESTORE_KEY" "$scratch/backup.age" \
+      > "$scratch/metadata.json" 2> "$scratch/aws.stderr" || {
+      python3 - "$repo_dir/backend/app/infrastructure/store/offsite_backup.py" \
+        "$scratch/aws.stderr" >&2 <<'PY'
+import runpy
+import sys
+from pathlib import Path
+
+stderr_tail = runpy.run_path(sys.argv[1])['stderr_tail']
+tail = stderr_tail(Path(sys.argv[2]).read_bytes(), None)
+print(': '.join(filter(None, ['Clavis backup download failed', tail])))
+PY
+      exit 1
+    }
     python3 - "$scratch/metadata.json" "$scratch/backup.age" <<'PY'
 import hashlib
 import json

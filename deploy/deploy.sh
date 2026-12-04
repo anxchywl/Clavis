@@ -8,14 +8,9 @@ image="clavis-backend:$deploy_ref"
 
 # a host already running another project's caddy on 80/443 fronts clavis
 # through that proxy instead of publishing a port of its own
-target=${DEPLOYMENT_TARGET:-}
-if [ -z "$target" ]; then
-  if docker ps --format '{{.Names}}' | grep -qx wished-caddy; then
-    target=shared-host
-  else
-    target=dedicated
-  fi
-fi
+# shellcheck source=deploy/detect_target.sh
+. "$repo_dir/deploy/detect_target.sh"
+target=${DEPLOYMENT_TARGET:-$(detect_target)}
 compose() {
   if [ "$target" = "shared-host" ]; then
     set -- -f "$repo_dir/docker/docker-compose.shared-host.yml" "$@"

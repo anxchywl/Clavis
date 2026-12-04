@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> None:
             print(f"BACKUP OFFSITE FAILED: {error}", file=sys.stderr)
         except OSError:
             print("BACKUP OFFSITE FAILED: backup files unavailable", file=sys.stderr)
+        except ValueError:
+            print("BACKUP OFFSITE FAILED: invalid backup value", file=sys.stderr)
         else:
             print(f"BACKUP OFFSITE OK: {key}")
 

@@ -30,6 +30,11 @@ def record(event):
         print(event, file=log)
 
 if command == "aws":
+    if failure == "download":
+        print("old diagnostic " * 50, file=sys.stderr)
+        sys.exit("request rejected: " + " ".join(os.environ[name] for name in (
+            "BACKUP_S3_ENDPOINT", "BACKUP_S3_BUCKET", "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY")))
     assert args[args.index("--key") + 1] == os.environ["CLAVIS_RESTORE_KEY"]
     ciphertext = b"fake age:" + (root / "snapshot.sqlite3").read_bytes()
     Path(args[-1]).write_bytes(ciphertext)
@@ -48,9 +53,13 @@ elif command == "node":
     record("export")
     print('["deleted_from_numer"]')
 elif command == "docker":
+    if args[0] == "ps":
+        print(os.environ.get("FAKE_RESTORE_CONTAINERS", ""))
+        sys.exit(0)
     assert args[0] == "compose"
     assert args[args.index("--env-file") + 1] == os.environ["ENV_FILE"]
-    assert any(arg.endswith("docker-compose.shared-host.yml") for arg in args)
+    shared = any(arg.endswith("docker-compose.shared-host.yml") for arg in args)
+    assert shared == (os.environ.get("FAKE_RESTORE_TARGET") != "dedicated")
     assert os.environ["BACKEND_IMAGE"] == "clavis-backend:restore-test"
     if "stop" in args:
         record("stop")
@@ -198,6 +207,47 @@ def test_failed_replay_preserves_recovery_files_and_does_not_reopen(
         "deletions.json",
         "restored.sqlite3",
     ]
+
+
+@pytest.mark.parametrize(
+    ("containers", "target"),
+    [("wished-caddy", "shared-host"), ("another-service", "dedicated")],
+)
+def test_restore_detects_the_deployment_target(
+    recovery: Path, monkeypatch: pytest.MonkeyPatch, containers: str, target: str
+) -> None:
+    monkeypatch.delenv("DEPLOYMENT_TARGET")
+    monkeypatch.setenv("FAKE_RESTORE_CONTAINERS", containers)
+    monkeypatch.setenv("FAKE_RESTORE_TARGET", target)
+
+    result = run_restore("prepare", recovery)
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_failed_download_reports_a_short_redacted_diagnostic(
+    recovery: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secrets = {
+        "BACKUP_S3_ENDPOINT": "https://storage.invalid",
+        "BACKUP_S3_BUCKET": "test-bucket",
+        "AWS_ACCESS_KEY_ID": "test-access",
+        "AWS_SECRET_ACCESS_KEY": "test-secret",
+    }
+    for name, value in secrets.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("FAKE_RESTORE_FAILURE", "download")
+
+    result = run_restore("prepare", recovery)
+
+    assert result.returncode != 0
+    assert "Clavis backup download failed: " in result.stderr
+    assert "request rejected: [redacted]" in result.stderr
+    assert len(result.stderr) < 384
+    assert not any(value in result.stderr for value in secrets.values())
+    assert "caller-alive" in result.stdout
+    assert not (recovery.parent / "events").exists()
+    assert list(recovery.iterdir()) == []
 
 
 def test_bad_download_checksum_cleans_scratch_without_stopping_services(
