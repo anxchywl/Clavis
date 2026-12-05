@@ -59,6 +59,76 @@ async def test_a_valid_token_identifies_the_firebase_user() -> None:
 
 
 @pytest.mark.parametrize(
+    "email",
+    [
+        "student@example.org",
+        "student@evilnu.edu.kz",
+        "student@nu.edu.kz.example",
+        "@nu.edu.kz",
+        "student@example.org@nu.edu.kz",
+        "nu.edu.kz",
+        None,
+    ],
+)
+@pytest.mark.parametrize(
+    "route", ["/api/v1/clock", "/api/v1/operator/weeks/2026-09-21/bookings"]
+)
+def test_only_campus_users_can_access_booking_routes(
+    route: str, email: str | None
+) -> None:
+    app = create_app(settings(**firebase_env()), firebase_key_source=firebase_keys())
+    with TestClient(app) as client:
+        response = client.get(
+            route,
+            headers=bearer(
+                firebase_token(email=email, numer_roles=["clavis:operator"])
+            ),
+        )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "campus_account_required"
+
+
+@pytest.mark.parametrize("verified", [False, None, "true"])
+def test_an_unverified_campus_email_gets_the_campus_refusal(verified: object) -> None:
+    app = create_app(settings(**firebase_env()), firebase_key_source=firebase_keys())
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/v1/clock",
+            headers=bearer(firebase_token(email_verified=verified)),
+        )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "campus_account_required"
+
+
+@pytest.mark.parametrize("domain", ["campus.example", "@nu.edu.kz"])
+def test_an_environment_override_cannot_change_the_campus_domain(
+    domain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FIREBASE_VERIFIED_EMAIL_DOMAIN", domain)
+    app = create_app(
+        settings(
+            APP_ENV="production",
+            **firebase_env(DEVELOPMENT_CLOCK=None, ACCOUNT_EVENTS_SECRET="test-value"),
+        ),
+        firebase_key_source=firebase_keys(),
+    )
+    with TestClient(app) as client:
+        campus = client.get(
+            "/api/v1/clock",
+            headers=bearer(firebase_token(email="student@NU.EDU.KZ")),
+        )
+        external = client.get(
+            "/api/v1/clock",
+            headers=bearer(firebase_token(email="student@campus.example")),
+        )
+
+    assert campus.status_code == 200
+    assert external.status_code == 403
+
+
+@pytest.mark.parametrize(
     "token",
     [
         pytest.param(firebase_token(aud="another-project"), id="wrong audience"),
@@ -67,7 +137,6 @@ async def test_a_valid_token_identifies_the_firebase_user() -> None:
             id="wrong issuer",
         ),
         pytest.param(firebase_token(exp=int(time.time()) - 300), id="expired"),
-        pytest.param(firebase_token(email_verified=False), id="unverified email"),
         pytest.param(
             hs256_token(firebase_claims(), b"s" * 32),
             id="hs256",

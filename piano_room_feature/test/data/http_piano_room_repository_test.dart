@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,12 @@ import 'package:piano_room_feature/piano_room_remote.dart';
 import '../support.dart';
 
 typedef Handler = FutureOr<http.Response> Function(http.Request request);
+
+class FakeHostAuthException implements Exception {
+  const FakeHostAuthException(this.code);
+
+  final String code;
+}
 
 // answers each request from a handler and keeps what it was sent
 class FakeClient extends http.BaseClient {
@@ -217,9 +224,14 @@ void main() {
             PianoRoomFailureCode.invalidRequest,
         error(404, 'booking_not_found'): PianoRoomFailureCode.unavailable,
         error(401, 'token_invalid'): PianoRoomFailureCode.unavailable,
-        error(500, 'internal_error'): PianoRoomFailureCode.unavailable,
+        error(403, 'operator_required'): PianoRoomFailureCode.unavailable,
+        error(500, 'internal_error'): PianoRoomFailureCode.serviceUnavailable,
         http.Response('<html>bad gateway</html>', 502):
-            PianoRoomFailureCode.offline,
+            PianoRoomFailureCode.serviceUnavailable,
+        error(503, 'keys_unavailable'): PianoRoomFailureCode.serviceUnavailable,
+        error(503, 'identity_unavailable'):
+            PianoRoomFailureCode.serviceUnavailable,
+        http.Response('', 504): PianoRoomFailureCode.serviceUnavailable,
       };
       for (final entry in cases.entries) {
         client.handler = (_) => entry.key;
@@ -232,12 +244,15 @@ void main() {
     },
   );
 
-  test('a lost connection or a slow server reads as offline', () async {
+  test('a lost connection reads as offline', () async {
     client.handler = (_) => throw http.ClientException('connection reset');
     await expectLater(
       repository().loadWeek(monday),
       throwsA(failure(PianoRoomFailureCode.offline)),
     );
+  });
+
+  test('a request timeout reads as offline', () async {
     client.handler = (_) => Completer<http.Response>().future;
     await expectLater(
       repository().loadWeek(monday),
@@ -319,6 +334,57 @@ void main() {
       expect(expiries, 0);
     });
 
+    for (final error in [
+      const FakeHostAuthException('network-request-failed'),
+      const SocketException('connection lost'),
+      TimeoutException('token request timed out'),
+      http.ClientException('connection reset'),
+    ]) {
+      test(
+        'a host token network failure reads as offline (${error.runtimeType})',
+        () async {
+          final repo = repository(
+            idToken: ({forceRefresh = false}) async => throw error,
+          );
+
+          await expectLater(
+            repo.loadWeek(monday),
+            throwsA(failure(PianoRoomFailureCode.offline)),
+          );
+          expect(client.sent, isEmpty);
+        },
+      );
+    }
+
+    test('other token provider failures are preserved', () async {
+      for (final error in [
+        const FakeHostAuthException('user-disabled'),
+        Exception('session ended'),
+      ]) {
+        final repo = repository(
+          idToken: ({forceRefresh = false}) async => throw error,
+        );
+        await expectLater(repo.loadWeek(monday), throwsA(same(error)));
+        expect(client.sent, isEmpty);
+      }
+    });
+
+    testWidgets('a stalled initial token lookup is offline', (tester) async {
+      final token = Completer<String>();
+      final repo = repository(
+        idToken: ({forceRefresh = false}) => token.future,
+      );
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump(const Duration(seconds: 10));
+      token.complete('late-token');
+      await result;
+      expect(client.sent, isEmpty);
+    });
+
     test('a renewed session repeats the same request once', () async {
       client.handler = (_) => client.sent.length == 1
           ? error(401, 'token_invalid')
@@ -343,6 +409,83 @@ void main() {
       );
       expect(client.sent, hasLength(1));
       expect(expiries, 1);
+    });
+
+    testWidgets('a stalled session renewal is offline', (tester) async {
+      client.handler = (_) => error(401, 'token_invalid');
+      final renewal = Completer<bool>();
+      final repo = repository(onSessionExpired: () => renewal.future);
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump(const Duration(seconds: 10));
+      renewal.complete(true);
+      await result;
+      expect(client.sent, hasLength(1));
+    });
+
+    testWidgets('a stalled retry token lookup is offline', (tester) async {
+      client.handler = (_) => error(401, 'token_invalid');
+      final retryToken = Completer<String>();
+      final repo = repository(
+        idToken: ({forceRefresh = false}) =>
+            ++tokens == 1 ? Future.value('initial-token') : retryToken.future,
+        onSessionExpired: () async {
+          expiries++;
+          return true;
+        },
+      );
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump();
+      expect(tokens, 2);
+      await tester.pump(const Duration(seconds: 10));
+      retryToken.complete('late-token');
+      await result;
+      expect(bearers(), ['Bearer initial-token']);
+      expect(expiries, 1);
+    });
+
+    test(
+      'losing the connection while obtaining a retry token is offline',
+      () async {
+        client.handler = (_) => error(401, 'token_invalid');
+        final repo = repository(
+          idToken: ({forceRefresh = false}) async {
+            if (tokens > 0) {
+              throw const FakeHostAuthException('network-request-failed');
+            }
+            return nextToken();
+          },
+          onSessionExpired: () async {
+            expiries++;
+            return true;
+          },
+        );
+
+        await expectLater(
+          book(repo),
+          throwsA(failure(PianoRoomFailureCode.offline)),
+        );
+        expect(client.sent, hasLength(1));
+        expect(expiries, 1);
+      },
+    );
+
+    test('a campus account refusal does not renew the session', () async {
+      client.handler = (_) => error(403, 'campus_account_required');
+      await expectLater(
+        renewing(renewed: true).loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.campusAccountRequired)),
+      );
+      expect(tokens, 1);
+      expect(client.sent, hasLength(1));
+      expect(expiries, 0);
     });
 
     test('a second refusal fails without asking again', () async {

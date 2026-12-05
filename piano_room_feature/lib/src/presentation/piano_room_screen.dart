@@ -40,7 +40,7 @@ class PianoRoomScreen extends StatelessWidget {
                 children: [
                   const _Header(),
                   AppSpacing.verticalDf,
-                  _WeekSwitcher(controller: c),
+                  if (c.canRetryLoad) _WeekSwitcher(controller: c),
                   _WeekPager(controller: c),
                 ],
               ),
@@ -248,7 +248,7 @@ class _WeekBody extends StatelessWidget {
       return RoomStateMessage(
         title: failureMessage(s, c.loadFailure!),
         actionLabel: s.retry,
-        onAction: c.load,
+        onAction: c.canRetryLoad ? c.load : null,
       );
     }
     if (c.phase == SchedulePhase.empty || week == null) {

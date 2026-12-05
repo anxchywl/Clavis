@@ -44,7 +44,6 @@ class RoomTextAction extends StatelessWidget {
   );
 }
 
-// a failed or empty schedule is a sentence and a way to try again
 class RoomStateMessage extends StatelessWidget {
   const RoomStateMessage({
     super.key,
@@ -55,7 +54,7 @@ class RoomStateMessage extends StatelessWidget {
 
   final String title;
   final String actionLabel;
-  final VoidCallback onAction;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -72,8 +71,10 @@ class RoomStateMessage extends StatelessWidget {
             ).bodyLarge.copyWith(color: roomInk(context)),
           ),
         ),
-        AppSpacing.verticalSm,
-        RoomTextAction(label: actionLabel, onPressed: onAction),
+        if (onAction case final action?) ...[
+          AppSpacing.verticalSm,
+          RoomTextAction(label: actionLabel, onPressed: action),
+        ],
       ],
     ),
   );

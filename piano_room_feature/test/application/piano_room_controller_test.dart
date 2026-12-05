@@ -215,6 +215,21 @@ void main() {
     expect(c.loadFailure, PianoRoomFailureCode.offline);
     c.dispose();
   });
+  test('an outage replaces the empty state after a refresh', () async {
+    final repo = FailingLoadRepository(testRepository(p)..emptySchedule = true);
+    final c = controller(repo);
+    await c.load();
+    expect(c.phase, SchedulePhase.empty);
+
+    repo.loadError = const PianoRoomFailure(
+      PianoRoomFailureCode.serviceUnavailable,
+    );
+    await c.load();
+    expect(c.phase, SchedulePhase.failed);
+    expect(c.loadFailure, PianoRoomFailureCode.serviceUnavailable);
+    expect(c.canRetryLoad, isTrue);
+    c.dispose();
+  });
   test(
     'unexpected load and mutation exceptions become safe failures',
     () async {
@@ -275,6 +290,26 @@ void main() {
       expect(c.week!.monday, initialMonday);
       expect(repo.maxActiveLoads, 1);
       c.dispose();
+    },
+  );
+  test(
+    'a campus refusal discards loads queued during week navigation',
+    () async {
+      final repo = DelayedRepository();
+      final c = controller(repo);
+      addTearDown(c.dispose);
+      final initial = c.load();
+      final next = c.moveWeek(1);
+      final back = c.moveWeek(-1);
+      repo.loads.single.completeError(
+        const PianoRoomFailure(PianoRoomFailureCode.campusAccountRequired),
+      );
+
+      await Future<void>.delayed(Duration.zero);
+
+      expect(c.loadFailure, PianoRoomFailureCode.campusAccountRequired);
+      expect(repo.loads, hasLength(1));
+      await Future.wait([initial, next, back]);
     },
   );
   test(

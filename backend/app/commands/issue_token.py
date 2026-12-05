@@ -6,15 +6,12 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 
-from app.config import Settings, get_settings
+from app.config import AppEnvironment, AuthAdapter, Settings, get_settings
 
 SUBJECT = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
 MAXIMUM_HOURS = 24
 
 
-# a stopgap while no host app exists to sign students in: it signs with the
-# shared secret the service already verifies, only on the host that holds it,
-# and only for a short time. it goes when the issuer moves to a real host
 def issue(
     settings: Settings,
     *,
@@ -23,9 +20,17 @@ def issue(
     operator: bool = False,
     now: datetime,
 ) -> str:
+    if settings.environment != AppEnvironment.development:
+        raise ValueError("token issuance is only available in development")
     secret = settings.host_jwt_secret
+    audience = settings.host_jwt_audience
     algorithm = settings.host_jwt_algorithm.upper()
-    if not settings.host_auth_configured or secret is None:
+    if (
+        settings.auth_adapter != AuthAdapter.host
+        or not settings.host_auth_configured
+        or secret is None
+        or not audience
+    ):
         raise ValueError("host authentication is not configured")
     if not algorithm.startswith("HS"):
         raise ValueError("only a shared-secret issuer can be signed for here")
@@ -36,11 +41,10 @@ def issue(
     claims: dict[str, object] = {
         "sub": subject,
         "iss": settings.host_jwt_issuer,
+        "aud": audience,
         "iat": now,
         "exp": now + timedelta(hours=hours),
     }
-    if settings.host_jwt_audience:
-        claims["aud"] = settings.host_jwt_audience
     if operator:
         if not settings.host_operator_claim or settings.host_operator_value is None:
             raise ValueError("no operator claim is configured")

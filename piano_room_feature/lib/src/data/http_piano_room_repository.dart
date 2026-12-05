@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -16,6 +17,8 @@ import '../domain/piano_room_snapshot_validator.dart';
 const Set<String> loopbackHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
 
 class HttpPianoRoomRepository implements PianoRoomRepository {
+  static const _tokenTimeout = Duration(seconds: 10);
+
   HttpPianoRoomRepository({
     required this.baseUri,
     required this.idToken,
@@ -95,7 +98,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     Future<http.Response> attempt() async {
       final request = http.Request(method, baseUri.resolve(path))
         ..headers.addAll({
-          'Authorization': 'Bearer ${await idToken()}',
+          'Authorization': 'Bearer ${await _requestToken()}',
           'Accept': 'application/json',
           'Idempotency-Key': ?idempotencyKey,
         });
@@ -107,7 +110,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
 
     var response = await attempt();
-    if (response.statusCode == 401 && await onSessionExpired()) {
+    if (response.statusCode == 401 && await _renewSession()) {
       response = await attempt();
     }
     final decoded = _decode(response.body);
@@ -119,6 +122,37 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
     _learnOffset(decoded['meta']);
     return decoded['data'];
+  }
+
+  Future<bool> _renewSession() async {
+    try {
+      return await onSessionExpired().timeout(_tokenTimeout);
+    } on TimeoutException {
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    }
+  }
+
+  Future<String> _requestToken() async {
+    try {
+      return await idToken().timeout(_tokenTimeout);
+    } on Exception catch (error) {
+      if (error is! TimeoutException &&
+          error is! SocketException &&
+          error is! http.ClientException &&
+          !_hasNetworkAuthCode(error)) {
+        rethrow;
+      }
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    }
+  }
+
+  bool _hasNetworkAuthCode(Exception error) {
+    // the host owns its auth sdk and may report network errors by code
+    try {
+      return (error as dynamic).code == 'network-request-failed';
+    } on NoSuchMethodError {
+      return false;
+    }
   }
 
   Future<http.Response> _exchange(http.Request request) async {
@@ -148,12 +182,16 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
   }
 
-  // raw server text is never shown; only the code decides which message the
-  // ui picks, and an unknown code is a generic failure
+  // keep raw server text out of the ui so failures use localized copy
   PianoRoomFailureCode _failureOf(int status, Object? decoded) {
+    if (status >= 500 && status < 600) {
+      return PianoRoomFailureCode.serviceUnavailable;
+    }
     final error = decoded is Map<String, dynamic> ? decoded['error'] : null;
     final code = error is Map<String, dynamic> ? error['code'] : null;
     return switch (code) {
+      'campus_account_required' when status == 403 =>
+        PianoRoomFailureCode.campusAccountRequired,
       'slot_taken' => PianoRoomFailureCode.conflict,
       'quota_exceeded' => PianoRoomFailureCode.quota,
       'booking_window_closed' => PianoRoomFailureCode.windowClosed,
@@ -165,10 +203,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
       'slot_invalid' ||
       'week_invalid' ||
       'request_validation_failed' => PianoRoomFailureCode.invalidRequest,
-      _ =>
-        status == 502 || status == 503 || status == 504
-            ? PianoRoomFailureCode.offline
-            : PianoRoomFailureCode.unavailable,
+      _ => PianoRoomFailureCode.unavailable,
     };
   }
 

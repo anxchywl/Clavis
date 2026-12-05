@@ -36,11 +36,10 @@ store or log tokens. On a 401, call `onSessionExpired` once per request. On true
 retry once by calling the provider again. On false or a second 401, use the existing
 unauthorized path. Key module state on the account id (the Firebase uid in NUmer).
 
-NUmer production uses `AUTH_ADAPTER=firebase`. The `numer_identity` resolver
-verifies Firebase ID tokens, uses the uid as the student subject, and reads the
-operator role on each request. Production Firebase mode requires
-`FIREBASE_PROJECT_ID` and `ACCOUNT_EVENTS_SECRET`. The development adapter is
-refused in production. The legacy `host` JWT adapter remains selectable there.
+Production requires explicit `AUTH_ADAPTER=firebase`, `FIREBASE_PROJECT_ID`, and
+`ACCOUNT_EVENTS_SECRET`. The Firebase resolver requires a verified campus email
+in addition to the checks in `numer_identity`. It uses the uid as the student
+subject and reads the operator role on each request.
 
 `backend/app/api/account_events.py` handles signed `POST /internal/v1/account-events`
 deliveries and is idempotent on event id. A matching `account.deleted` event releases
@@ -74,7 +73,3 @@ Run `./scripts/verify.sh` and a standalone host build before reporting completio
 See [verification commands](docs/INFRASTRUCTURE.md#verify-changes). Keep feature line
 coverage at least 85 percent and backend coverage at least 90 percent. Test meaningful
 outcomes. Use `flutter_test` with hand-written fakes only and mirror the source tree.
-
-## Known debt
-
-- Production settings still allow and default to the legacy `host` JWT adapter, which conflicts with NUmer's Firebase-only production contract. See [backend/app/config.py:37](backend/app/config.py#L37) and [the production guard](backend/app/config.py#L176).

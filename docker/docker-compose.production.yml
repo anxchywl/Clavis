@@ -9,16 +9,8 @@ services:
     container_name: clavis-api
     restart: unless-stopped
     environment:
-      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      APP_ENV: production
       AUTH_ADAPTER: ${AUTH_ADAPTER:?AUTH_ADAPTER is required}
-      HOST_JWT_ISSUER: ${HOST_JWT_ISSUER:-}
-      HOST_JWT_AUDIENCE: ${HOST_JWT_AUDIENCE:-}
-      HOST_JWT_ALGORITHM: ${HOST_JWT_ALGORITHM:-RS256}
-      HOST_JWT_PUBLIC_KEY: ${HOST_JWT_PUBLIC_KEY:-}
-      HOST_JWT_SECRET: ${HOST_JWT_SECRET:-}
-      HOST_SUBJECT_CLAIM: ${HOST_SUBJECT_CLAIM:-sub}
-      HOST_OPERATOR_CLAIM: ${HOST_OPERATOR_CLAIM:-}
-      HOST_OPERATOR_VALUE: ${HOST_OPERATOR_VALUE:-}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
       FIREBASE_ROLES_CLAIM: ${FIREBASE_ROLES_CLAIM:-numer_roles}
       FIREBASE_OPERATOR_ROLE: ${FIREBASE_OPERATOR_ROLE:-clavis:operator}
@@ -79,8 +71,8 @@ services:
       - -c
       - |
         while true; do
-          if .venv/bin/python -m app.infrastructure.store.backup --keep "$$BACKUP_KEEP"; then
-            echo "$$(date -Iseconds) backup ok"
+          if .venv/bin/python -m app.infrastructure.store.backup --keep "$$BACKUP_KEEP" --offsite daily; then
+            echo "$$(date -Iseconds) local backup ok"
           else
             echo "$$(date -Iseconds) BACKUP FAILED"
           fi
@@ -88,7 +80,15 @@ services:
         done
     environment:
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
-    mem_limit: 64m
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_REMOTE_RETENTION_DAYS: ${BACKUP_REMOTE_RETENTION_DAYS:-30}
+      BACKUP_REMOTE_KEEP: ${BACKUP_REMOTE_KEEP:-7}
+    mem_limit: 128m
     read_only: true
     tmpfs:
       - /tmp:size=8m,mode=1777
@@ -99,7 +99,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    network_mode: none
 
 volumes:
   clavis-data:

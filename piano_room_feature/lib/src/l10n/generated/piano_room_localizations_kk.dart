@@ -164,6 +164,10 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
       'Байланыс жоқ. Қайта қосылып, әрекетті қайталаңыз. Орындардың қолжетімділігі тексерілген жоқ.';
 
   @override
+  String get serviceUnavailable =>
+      'Фортепиано бөлмесі қазір қолжетімсіз. Кейінірек қайталап көріңіз.';
+
+  @override
   String get conflict =>
       'Бұл орынды басқа адам брондап қойды. Кесте жаңартылды; басқа уақытты таңдаңыз.';
 
@@ -182,6 +186,10 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
 
   @override
   String get deadlineError => 'Бас тарту мерзімі өтті.';
+
+  @override
+  String get campusAccountRequired =>
+      'Фортепиано бөлмесі NU студенттеріне арналған.\nБөлмені пайдалану үшін NUmer қолданбасына университеттік поштаңызбен (@nu.edu.kz) кіріңіз.';
 
   @override
   String get genericError =>

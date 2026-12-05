@@ -14,12 +14,12 @@ Times are UTC ISO 8601 with a `Z` suffix. A slot id is its start time in the for
 
 Every `/api/v1` route needs `Authorization: Bearer <token>`. The service verifies the token and reads the student from it. Student requests use the token's subject. Operator requests can name a target subject and supply a weekly limit. Authorization comes from the token, and time checks use the server clock.
 
-- The legacy `AUTH_ADAPTER=host` mode remains available in production. It verifies a JWT from the configured issuer: issuer, expiry, optional audience, and a signature from an allowed algorithm. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
-- NUmer production selects `AUTH_ADAPTER=firebase`. It takes a Firebase ID token and verifies it with the `numer_identity` library: RS256 signature against Google's public certificates, issuer and audience of `FIREBASE_PROJECT_ID`, expiry, a verified email, and a sign-in provider other than anonymous or custom. The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). Firebase token revocation is not checked remotely. A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
+- Production requires `AUTH_ADAPTER=firebase`. The `numer_identity` library checks the RS256 signature against Google's public certificates, the issuer and audience of `FIREBASE_PROJECT_ID`, the token's timestamps, and sign-in provider. Tokens that fail those checks get `401 token_invalid`. Student and operator access both require a verified `@nu.edu.kz` email, matched case-insensitively. A valid token whose email is unverified or outside the campus domain gets `403 campus_account_required`.
+- The Firebase uid identifies the student. Operator access comes only from `FIREBASE_OPERATOR_ROLE` (default `clavis:operator`) in the list claim `FIREBASE_ROLES_CLAIM` (default `numer_roles`). A processed deletion invalidates access locally through [account events](INFRASTRUCTURE.md#account-events).
+- Outside production, the legacy `AUTH_ADAPTER=host` mode verifies a JWT against the configured issuer, expiry, audience, and signing key. The host resolver rejects every token if the issuer, audience, or key is missing. The subject claim identifies the student. Operator access comes only from `HOST_OPERATOR_CLAIM` matching `HOST_OPERATOR_VALUE`.
 - When Google's certificates cannot be fetched and no usable copy is cached, the firebase adapter answers `503 identity_unavailable` rather than rejecting the token.
 - Bookings, booking requests, and weekly limits are keyed on the bare subject, with no issuer. That holds only while a deployment trusts one issuer. Changing the adapter or the project leaves existing rows under the old subjects.
 - `AUTH_ADAPTER=development` accepts two fixed tokens, one student and one operator. Startup refuses it in production.
-- If the issuer or signing key is missing, the host adapter rejects every token.
 
 ## Student endpoints
 
@@ -53,13 +53,14 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | `slot_invalid`, `week_invalid`, `idempotency_key_invalid`, `idempotency_key_reused`, `request_validation_failed` | 422 | invalidRequest |
 | `booking_not_found` | 404 | unavailable |
 | `token_missing`, `token_invalid`, `host_auth_unconfigured` | 401 | unavailable |
+| `campus_account_required` | 403 | campusAccountRequired |
 | `operator_required`, `account_suspended` | 403 | unavailable |
 | `attendance_too_early`, `attendance_invalid`, `weekly_limit_invalid` | 409, 422 | operator only |
 | `request_body_too_large` | 413 | unavailable |
-| `database_unavailable`, `identity_unavailable` | 503 | offline |
-| `internal_error` | 500 | unavailable |
+| `database_unavailable`, `identity_unavailable` | 503 | serviceUnavailable |
+| `internal_error` | 500 | serviceUnavailable |
 
-A connection failure, a timeout, or a 502, 503 or 504 counts as offline. Another student's booking returns `booking_not_found`, not a 403, so a request cannot confirm that a booking id exists.
+Connection failures, request timeouts, and host token lookup timeouts map to `offline`. Any HTTP 5xx response maps to `serviceUnavailable`. A request for another student's booking returns `booking_not_found` to keep the booking private.
 
 ## How a booking is committed
 
@@ -73,7 +74,7 @@ Server time decides every rule. The client learns the offset from `meta.server_t
 
 The client:
 
-- awaits the host token provider for each HTTP attempt and keeps tokens out of feature state and logs
+- awaits the host token provider and a session renewal for up to 10 seconds each, and keeps tokens out of feature state and logs
 - validates each returned week before showing it
 - sends one request id per slot and reuses it after an unclear failure
 - maps codes to localized text and never shows server text

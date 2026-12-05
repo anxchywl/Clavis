@@ -15,7 +15,7 @@ from numer_identity import (
 
 from app.config import AuthAdapter, Settings
 from app.domain.auth import AccountStatus, ExternalIdentity, TokenIdentityResolver
-from app.domain.errors import ServiceUnavailableError, UnauthorizedError
+from app.domain.errors import ForbiddenError, ServiceUnavailableError, UnauthorizedError
 
 
 # rejects every token on purpose, replace it rather than fall back to development
@@ -35,11 +35,12 @@ class HostPrincipalResolver:
         key = settings.host_jwt_public_key or (
             secret.get_secret_value() if secret is not None else None
         )
-        if not issuer or not key:
+        audience = settings.host_jwt_audience
+        if not issuer or not key or not audience:
             raise ValueError("host authentication is not configured")
         self._issuer = issuer
         self._key = key
-        self._audience = settings.host_jwt_audience
+        self._audience = audience
         self._algorithm = settings.host_jwt_algorithm.upper()
         self._subject_claim = settings.host_subject_claim
         self._operator_claim = settings.host_operator_claim
@@ -49,22 +50,15 @@ class HostPrincipalResolver:
         if not token:
             raise UnauthorizedError("token_missing", "Authentication is required.")
 
-        options: dict[str, Any] = {"require": ["exp", "iss"]}
-        decode: dict[str, Any] = {
-            "algorithms": [self._algorithm],
-            "issuer": self._issuer,
-            "options": options,
-        }
-        # pyjwt rejects a token carrying aud when the verifier passes none, so
-        # the claim is only enforced once an audience has been agreed
-        if self._audience:
-            decode["audience"] = self._audience
-            options["require"].append("aud")
-        else:
-            options["verify_aud"] = False
-
         try:
-            claims = jwt.decode(token, self._key, **decode)
+            claims = jwt.decode(
+                token,
+                self._key,
+                algorithms=[self._algorithm],
+                issuer=self._issuer,
+                audience=self._audience,
+                options={"require": ["exp", "iss", "aud"]},
+            )
         except jwt.InvalidTokenError as error:
             raise UnauthorizedError(
                 "token_invalid",
@@ -148,6 +142,12 @@ class FirebasePrincipalResolver:
                 "identity_unavailable",
                 "Sign-in cannot be verified right now.",
             ) from error
+        local_part, _, domain = (claims.email or "").partition("@")
+        if not claims.email_verified or not local_part or domain.lower() != "nu.edu.kz":
+            raise ForbiddenError(
+                "campus_account_required",
+                "A verified @nu.edu.kz email is required.",
+            )
         return ExternalIdentity(
             external_issuer=claims.issuer,
             external_subject=claims.uid,
@@ -177,10 +177,10 @@ def create_firebase_resolver(
         project_id=project_id,
         key_source=key_source,
         roles_claim=settings.firebase_roles_claim,
+        require_verified_email=False,
     )
     resolver = FirebasePrincipalResolver(
-        verifier,
-        operator_role=settings.firebase_operator_role,
+        verifier, operator_role=settings.firebase_operator_role
     )
     return resolver, close
 
@@ -190,6 +190,6 @@ def create_principal_resolver(settings: Settings) -> TokenIdentityResolver:
         raise ValueError("the firebase resolver needs create_firebase_resolver")
     if settings.auth_adapter == AuthAdapter.development:
         return DevelopmentPrincipalResolver(settings)
-    if settings.host_auth_configured:
+    if settings.host_auth_configured and settings.host_jwt_audience:
         return HostPrincipalResolver(settings)
     return UnavailableHostPrincipalResolver()

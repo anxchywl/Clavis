@@ -73,3 +73,38 @@ def test_a_missing_database_is_an_error_not_an_empty_backup(tmp_path: Path) -> N
     with pytest.raises(Exception, match="unable to open"):
         back_up(tmp_path / "absent.sqlite3", tmp_path / "backups", keep=1, now=START)
     assert not list((tmp_path / "backups").glob("*.sqlite3"))
+
+
+def test_replay_reapplies_deletions_missing_from_a_restored_database(
+    tmp_path: Path,
+) -> None:
+    from app.infrastructure.store.replay_account_deletions import replay
+
+    database = _database(tmp_path)
+    backup = back_up(database, tmp_path / "backups", keep=1, now=START)
+    replay(backup, ["deleted_student-a", "deleted_student-a", "deleted_unknown"])
+
+    store = SqliteBookingStore(str(backup))
+    try:
+        with store.read() as tx:
+            booking = tx.booking("kept")
+            assert booking is not None
+            assert booking.subject == "deleted-account"
+            assert tx.was_processed("deleted_student-a")
+            assert tx.was_processed("deleted_unknown")
+    finally:
+        store.close()
+
+
+def test_replay_validates_all_ids_before_changing_the_restore(tmp_path: Path) -> None:
+    from app.infrastructure.store.replay_account_deletions import replay
+
+    database = _database(tmp_path)
+    with pytest.raises(ValueError, match="deletion event ids"):
+        replay(database, ["deleted_student-a", "disabled_student-a"])
+    store = SqliteBookingStore(str(database))
+    try:
+        with store.read() as tx:
+            assert not tx.was_processed("deleted_student-a")
+    finally:
+        store.close()

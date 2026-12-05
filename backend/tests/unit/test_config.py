@@ -8,6 +8,12 @@ from pydantic import ValidationError as PydanticValidationError
 from app.config import AppEnvironment, AuthAdapter, Settings
 from tests.conftest import settings
 
+PRODUCTION_AUTH = {
+    "AUTH_ADAPTER": AuthAdapter.firebase,
+    "FIREBASE_PROJECT_ID": "demo-project",
+    "ACCOUNT_EVENTS_SECRET": "test-account-events-secret",
+}
+
 
 def test_environment_defaults_to_production(monkeypatch: pytest.MonkeyPatch) -> None:
     # an omitted APP_ENV must fail closed, never open a development path. the
@@ -15,9 +21,27 @@ def test_environment_defaults_to_production(monkeypatch: pytest.MonkeyPatch) -> 
     # when nothing else supplies the value
     monkeypatch.delenv("APP_ENV", raising=False)
 
-    built = Settings.model_validate({})
+    built = Settings.model_validate(PRODUCTION_AUTH)
 
     assert built.environment is AppEnvironment.production
+
+
+def test_auth_adapter_must_be_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AUTH_ADAPTER", raising=False)
+    with pytest.raises(PydanticValidationError, match="AUTH_ADAPTER"):
+        Settings(_env_file=None, APP_ENV=AppEnvironment.test)
+
+
+def test_host_auth_is_refused_in_production() -> None:
+    with pytest.raises(PydanticValidationError, match="cannot run in production"):
+        settings(
+            APP_ENV=AppEnvironment.production,
+            AUTH_ADAPTER=AuthAdapter.host,
+            HOST_JWT_ISSUER="https://issuer.example",
+            HOST_JWT_AUDIENCE="clavis",
+            HOST_JWT_ALGORITHM="HS256",
+            HOST_JWT_SECRET="s" * 40,
+        )
 
 
 def test_development_auth_is_refused_in_production() -> None:
@@ -52,7 +76,11 @@ def test_api_documentation_is_refused_in_production() -> None:
     with pytest.raises(
         PydanticValidationError, match="cannot be enabled in production"
     ):
-        settings(APP_ENV=AppEnvironment.production, API_DOCS_ENABLED=True)
+        settings(
+            APP_ENV=AppEnvironment.production,
+            API_DOCS_ENABLED=True,
+            **PRODUCTION_AUTH,
+        )
 
 
 @pytest.mark.parametrize("project_id", [None, ""])
@@ -111,6 +139,7 @@ def test_plain_http_cors_origin_is_refused_in_production() -> None:
         settings(
             APP_ENV=AppEnvironment.production,
             CORS_ALLOWED_ORIGINS="http://example.edu",
+            **PRODUCTION_AUTH,
         )
 
 
@@ -181,6 +210,7 @@ def test_an_empty_origin_list_from_the_environment_starts_the_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("AUTH_ADAPTER", "host")
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "")
 
     assert Settings.model_validate({}).cors_allowed_origins == []
@@ -190,6 +220,7 @@ def test_origins_from_the_environment_are_split_on_commas(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("AUTH_ADAPTER", "host")
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://a.example, https://b.example")
 
     built = Settings.model_validate({})
@@ -201,6 +232,7 @@ def test_a_wildcard_origin_from_the_environment_is_still_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("AUTH_ADAPTER", "host")
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "*")
 
     # the guard must hold on the path production takes, not only on keywords
@@ -224,14 +256,13 @@ def test_the_shipped_production_example_starts_the_service(
 
     # the operator supplies these before preflight will pass; everything else
     # is whatever the example ships, empty values included
-    monkeypatch.setenv("HOST_JWT_ISSUER", "https://issuer.example")
-    monkeypatch.setenv("HOST_JWT_ALGORITHM", "HS256")
-    monkeypatch.setenv("HOST_JWT_SECRET", "s" * 40)
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "demo-project")
+    monkeypatch.setenv("ACCOUNT_EVENTS_SECRET", "test-account-events-secret")
 
     built = Settings.model_validate({})
 
     assert built.environment is AppEnvironment.production
-    assert built.auth_adapter is AuthAdapter.host
+    assert built.auth_adapter is AuthAdapter.firebase
     assert built.cors_allowed_origins == []
     assert built.development_clock is None
 
@@ -241,6 +272,7 @@ def test_a_development_clock_is_refused_in_production() -> None:
         settings(
             APP_ENV=AppEnvironment.production,
             DEVELOPMENT_CLOCK="2026-09-20T21:15:00+05:00",
+            **PRODUCTION_AUTH,
         )
 
 
@@ -253,6 +285,7 @@ def test_an_empty_development_clock_from_the_environment_means_the_real_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("AUTH_ADAPTER", "host")
     monkeypatch.setenv("DEVELOPMENT_CLOCK", "")
 
     assert Settings.model_validate({}).development_clock is None
