@@ -60,7 +60,7 @@ A slot has `availability` of `available`, `unavailable`, or `own`. `bookingId` i
 | `database_unavailable`, `identity_unavailable` | 503 | serviceUnavailable |
 | `internal_error` | 500 | serviceUnavailable |
 
-A connection failure maps to `offline`. Any 5xx response or request timeout maps to `serviceUnavailable`. Another student's booking returns `booking_not_found`, not a 403, so a request cannot confirm that a booking id exists.
+Connection failures, request timeouts, and host token lookup timeouts map to `offline`. Any HTTP 5xx response maps to `serviceUnavailable`. A request for another student's booking returns `booking_not_found` to keep the booking private.
 
 ## How a booking is committed
 
@@ -74,7 +74,7 @@ Server time decides every rule. The client learns the offset from `meta.server_t
 
 The client:
 
-- awaits the host token provider for each HTTP attempt and keeps tokens out of feature state and logs
+- awaits the host token provider for up to 10 seconds before each HTTP attempt and keeps tokens out of feature state and logs
 - validates each returned week before showing it
 - sends one request id per slot and reuses it after an unclear failure
 - maps codes to localized text and never shows server text

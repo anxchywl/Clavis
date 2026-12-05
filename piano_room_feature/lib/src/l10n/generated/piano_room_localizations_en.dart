@@ -191,7 +191,7 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
 
   @override
   String get campusAccountRequired =>
-      'The piano room is for students with a verified @nu.edu.kz account.\nVerify your @nu.edu.kz email, then reopen Piano room.';
+      'Piano room is for NU students.\nSign in to NUmer with your university email (@nu.edu.kz) to use it.';
 
   @override
   String get genericError =>

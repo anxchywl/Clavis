@@ -189,7 +189,7 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
 
   @override
   String get campusAccountRequired =>
-      'Фортепиано бөлмесі @nu.edu.kz доменіндегі расталған аккаунты бар студенттерге арналған.\n@nu.edu.kz поштаңызды растаған соң, фортепиано бөлмесін қайта ашыңыз.';
+      'Фортепиано бөлмесі NU студенттеріне арналған.\nБөлмені пайдалану үшін NUmer қолданбасына университеттік поштаңызбен (@nu.edu.kz) кіріңіз.';
 
   @override
   String get genericError =>

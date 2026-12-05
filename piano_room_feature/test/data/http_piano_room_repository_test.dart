@@ -369,6 +369,22 @@ void main() {
       }
     });
 
+    testWidgets('a stalled initial token lookup is offline', (tester) async {
+      final token = Completer<String>();
+      final repo = repository(
+        idToken: ({forceRefresh = false}) => token.future,
+      );
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump(const Duration(seconds: 10));
+      token.complete('late-token');
+      await result;
+      expect(client.sent, isEmpty);
+    });
+
     test('a renewed session repeats the same request once', () async {
       client.handler = (_) => client.sent.length == 1
           ? error(401, 'token_invalid')
@@ -392,6 +408,31 @@ void main() {
         throwsA(failure(PianoRoomFailureCode.unavailable)),
       );
       expect(client.sent, hasLength(1));
+      expect(expiries, 1);
+    });
+
+    testWidgets('a stalled retry token lookup is offline', (tester) async {
+      client.handler = (_) => error(401, 'token_invalid');
+      final retryToken = Completer<String>();
+      final repo = repository(
+        idToken: ({forceRefresh = false}) =>
+            ++tokens == 1 ? Future.value('initial-token') : retryToken.future,
+        onSessionExpired: () async {
+          expiries++;
+          return true;
+        },
+      );
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump();
+      expect(tokens, 2);
+      await tester.pump(const Duration(seconds: 10));
+      retryToken.complete('late-token');
+      await result;
+      expect(bearers(), ['Bearer initial-token']);
       expect(expiries, 1);
     });
 

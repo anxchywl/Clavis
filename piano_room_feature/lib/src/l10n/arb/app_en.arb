@@ -103,7 +103,7 @@
   "windowError": "The booking window is closed.",
   "pastError": "This slot has already started.",
   "deadlineError": "The release deadline has passed.",
-  "campusAccountRequired": "The piano room is for students with a verified @nu.edu.kz account.\nVerify your @nu.edu.kz email, then reopen Piano room.",
+  "campusAccountRequired": "Piano room is for NU students.\nSign in to NUmer with your university email (@nu.edu.kz) to use it.",
   "genericError": "This action is unavailable. Refresh the schedule and try again.",
   "developmentClosed": "Standalone access is available only in debug development builds.",
   "developmentMisconfigured": "This build is missing the settings it needs to reach the booking service.",

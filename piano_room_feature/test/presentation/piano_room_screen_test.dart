@@ -54,8 +54,8 @@ ThemeData theme(Brightness brightness) =>
     NumerTheme.build(seed: Colors.indigo, brightness: brightness);
 
 const campusRefusal =
-    'The piano room is for students with a verified @nu.edu.kz account.\n'
-    'Verify your @nu.edu.kz email, then reopen Piano room.';
+    'Piano room is for NU students.\n'
+    'Sign in to NUmer with your university email (@nu.edu.kz) to use it.';
 const serviceOutage = 'Piano room is unavailable right now, try again later.';
 
 void main() {
@@ -110,15 +110,15 @@ void main() {
     ('en', campusRefusal, serviceOutage, 'Retry'),
     (
       'ru',
-      'Фортепианная комната доступна студентам с подтверждённым аккаунтом @nu.edu.kz.\n'
-          'Подтвердите почту @nu.edu.kz и снова откройте фортепианную комнату.',
+      'Фортепианная комната доступна студентам NU.\n'
+          'Чтобы пользоваться комнатой, войдите в NUmer с университетской почтой (@nu.edu.kz).',
       'Фортепианная комната сейчас недоступна. Попробуйте позже.',
       'Повторить',
     ),
     (
       'kk',
-      'Фортепиано бөлмесі @nu.edu.kz доменіндегі расталған аккаунты бар студенттерге арналған.\n'
-          '@nu.edu.kz поштаңызды растаған соң, фортепиано бөлмесін қайта ашыңыз.',
+      'Фортепиано бөлмесі NU студенттеріне арналған.\n'
+          'Бөлмені пайдалану үшін NUmer қолданбасына университеттік поштаңызбен (@nu.edu.kz) кіріңіз.',
       'Фортепиано бөлмесі қазір қолжетімсіз. Кейінірек қайталап көріңіз.',
       'Қайталау',
     ),

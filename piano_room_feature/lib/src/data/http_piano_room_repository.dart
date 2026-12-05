@@ -124,7 +124,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
 
   Future<String> _requestToken() async {
     try {
-      return await idToken();
+      return await idToken().timeout(const Duration(seconds: 10));
     } on Exception catch (error) {
       if (error is! TimeoutException &&
           error is! SocketException &&
