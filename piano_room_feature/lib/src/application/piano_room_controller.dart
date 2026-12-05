@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -18,8 +19,7 @@ class PianoRoomController extends ChangeNotifier {
     required this.now,
     this.onBooked,
     this.onReleased,
-  }) : selectedWeek = policy.initialWeek(now()),
-       selectedDay = policy.initialDay(now());
+  }) : selectedWeek = policy.initialWeek(now());
 
   final PianoRoomRepository repository;
   final PianoRoomPolicy policy;
@@ -29,12 +29,14 @@ class PianoRoomController extends ChangeNotifier {
   final void Function(String bookingId)? onReleased;
 
   DateTime selectedWeek;
-  int selectedDay;
   PianoRoomWeek? week;
   SchedulePhase phase = SchedulePhase.loading;
   PianoRoomFailureCode? loadFailure;
   PianoRoomFailureCode? mutationFailure;
-  PianoRoomBooking? confirmedBooking;
+  // the hours of the last request that someone else took first
+  List<PianoRoomSlot> takenSlots = const [];
+  // the last request changed something, also when the rest of it failed
+  bool wasChanged = false;
   bool submitting = false;
   bool refreshing = false;
 
@@ -46,57 +48,95 @@ class PianoRoomController extends ChangeNotifier {
   DateTime? _loadingWeek;
   Future<void>? _loadCycle;
   final Map<String, String> _requests = {};
+  final List<String> _picks = [];
+  // accepted but not yet in a loaded week, so a failed refresh cannot hide them
+  final Map<String, PianoRoomBooking> _accepted = {};
 
   BookingWindowStatus get window => policy.window(selectedWeek, now());
   bool get hasStaleData => week != null && loadFailure != null;
   bool get canRetryLoad =>
       loadFailure != PianoRoomFailureCode.campusAccountRequired;
 
-  // a slot that has started is taken by nobody but is no longer free
-  int freeSlots(PianoRoomDay day) => day.slots
-      .where(
-        (slot) =>
-            slot.availability == SlotAvailability.available &&
-            slot.start.isAfter(now()),
-      )
-      .length;
+  DateTime get _currentWeek => policy.mondayOf(now());
+  bool get isNextWeek => selectedWeek.isAfter(_currentWeek);
 
-  // only the week in progress is asked when the next one opens
-  DateTime? get nextOpening =>
-      window == BookingWindowStatus.closed &&
-          selectedWeek == policy.mondayOf(now())
-      ? policy.nextOpening(now())
-      : null;
+  // the most hours that can be picked at once
+  int get _room => week?.quota.remaining ?? 0;
 
-  bool eligible(PianoRoomSlot slot) =>
+  List<PianoRoomSlot> get pickedSlots => [
+    for (final day in week?.days ?? const <PianoRoomDay>[])
+      for (final slot in day.slots)
+        if (_picks.contains(slot.id)) slot,
+  ];
+
+  bool isPicked(PianoRoomSlot slot) => _picks.contains(slot.id);
+
+  bool isOwn(PianoRoomSlot slot) =>
+      slot.belongsToCurrentStudent || _accepted.containsKey(slot.id);
+
+  bool isFree(PianoRoomSlot slot) =>
       phase == SchedulePhase.ready &&
-      !submitting &&
       slot.isEligible &&
+      !isOwn(slot) &&
       slot.start.isAfter(now()) &&
       window == BookingWindowStatus.open;
+
+  // the booking behind an hour of your own
+  PianoRoomBooking? bookingOf(PianoRoomSlot slot) {
+    for (final booking in week?.bookings ?? const <PianoRoomBooking>[]) {
+      if (booking.slotId == slot.id &&
+          booking.status != BookingStatus.released) {
+        return booking;
+      }
+    }
+    return _accepted[slot.id];
+  }
 
   bool canRelease(PianoRoomBooking booking) =>
       !submitting &&
       phase == SchedulePhase.ready &&
       policy.canRelease(booking, session.studentId, now());
 
-  void selectDay(int index) {
-    if (index < 0 || index > 6 || index == selectedDay) return;
-    selectedDay = index;
+  // one pick too many replaces the oldest
+  void togglePick(PianoRoomSlot slot) {
+    if (submitting || _disposed) return;
+    if (!_picks.remove(slot.id)) {
+      if (!isFree(slot) || _room == 0) return;
+      if (_picks.length >= _room) _picks.removeAt(0);
+      _picks.add(slot.id);
+    }
+    clearOutcome();
     notifyListeners();
   }
 
-  Future<void> moveWeek(int offset) async {
-    if (offset == 0 || _disposed || !canRetryLoad) return;
-    selectedWeek = policy.shiftDays(selectedWeek, offset * 7);
-    _generation++;
-    confirmedBooking = null;
-    mutationFailure = null;
+  void _dropLostPicks() {
+    final free = {
+      for (final slot in pickedSlots)
+        if (isFree(slot)) slot.id,
+    };
+    _picks.retainWhere(free.contains);
+    while (_picks.length > _room) {
+      _picks.removeAt(0);
+    }
+  }
+
+  Future<void> showWeek({required bool isNext}) async {
+    if (_disposed || !canRetryLoad || isNext == isNextWeek) return;
+    _turnTo(isNext ? policy.shiftDays(_currentWeek, 7) : _currentWeek);
     await load(preserveData: false);
+  }
+
+  void _turnTo(DateTime monday) {
+    selectedWeek = monday;
+    _generation++;
+    _picks.clear();
+    _accepted.clear();
+    clearOutcome();
   }
 
   Future<void> load({bool preserveData = true}) {
     if (_disposed || !canRetryLoad) return Future.value();
+    if (selectedWeek.isBefore(_currentWeek)) _turnTo(_currentWeek);
     final hasSelectedWeek = week?.monday == selectedWeek;
     if (preserveData && hasSelectedWeek) {
       refreshing = true;
@@ -152,6 +192,8 @@ class PianoRoomController extends ChangeNotifier {
       week = result;
       phase = result.days.isEmpty ? SchedulePhase.empty : SchedulePhase.ready;
       loadFailure = null;
+      _accepted.clear();
+      _dropLostPicks();
     } on PianoRoomFailure catch (failure) {
       _applyLoadFailure(monday, failure.code);
     } catch (_) {
@@ -176,15 +218,14 @@ class PianoRoomController extends ChangeNotifier {
   }
 
   void timeChanged() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    if (selectedWeek.isBefore(_currentWeek)) {
+      unawaited(load());
+      return;
+    }
+    if (!submitting) _dropLostPicks();
+    notifyListeners();
   }
-
-  int projectedBooked(String slotId) => week!.quota.afterBooking(
-    alreadyCounted: week!.bookings.any(
-      (booking) =>
-          booking.slotId == slotId && policy.countsTowardQuota(booking.status),
-    ),
-  );
 
   bool get canRetryMutation =>
       mutationFailure == null ||
@@ -193,81 +234,118 @@ class PianoRoomController extends ChangeNotifier {
 
   void clearOutcome() {
     mutationFailure = null;
-    confirmedBooking = null;
+    takenSlots = const [];
+    wasChanged = false;
   }
 
-  Future<bool> book(PianoRoomSlot slot) async {
-    if (submitting || _disposed) return false;
-    final request = _requests.putIfAbsent(
-      slot.id,
-      () => List.generate(
-        24,
-        (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
-      ).join(),
-    );
-    return _mutate(
-      () => repository.book(slotId: slot.id, requestId: request),
-      report: (booked) => onBooked?.call(booked!),
-    );
-  }
+  String _requestFor(String slotId) => _requests.putIfAbsent(
+    slotId,
+    () => List.generate(
+      24,
+      (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join(),
+  );
 
-  Future<bool> release(PianoRoomBooking booking) => _mutate(() async {
+  // the server takes one hour at a time, a lost one does not stop the next
+  Future<bool> book(List<PianoRoomSlot> slots) => _mutate((accept) async {
+    PianoRoomFailure? lost;
+    final taken = <PianoRoomSlot>[];
+    for (final slot in slots) {
+      if (_accountRetired) return;
+      try {
+        final booking = await repository.book(
+          slotId: slot.id,
+          requestId: _requestFor(slot.id),
+        );
+        _accepted[slot.id] = booking;
+        accept(() => onBooked?.call(booking));
+      } on PianoRoomFailure catch (failure) {
+        if (failure.code != PianoRoomFailureCode.conflict) rethrow;
+        lost = failure;
+        taken.add(slot);
+        _picks.remove(slot.id);
+        takenSlots = taken;
+      }
+    }
+    if (lost != null) throw lost;
+  });
+
+  Future<bool> release(PianoRoomBooking booking) => _mutate((accept) async {
     await repository.release(booking.id);
     _requests.remove(booking.slotId);
-    return null;
-  }, report: (_) => onReleased?.call(booking.id));
+    _accepted.remove(booking.slotId);
+    accept(() => onReleased?.call(booking.id));
+  });
 
   // an accepted change belongs to the old account, so its host must not hear it
   void retireAccount() => _accountRetired = true;
 
   Future<bool> _mutate(
-    Future<PianoRoomBooking?> Function() operation, {
-    required void Function(PianoRoomBooking? booking) report,
-  }) async {
+    Future<void> Function(void Function(VoidCallback report) accept) operation,
+  ) async {
     if (submitting || _disposed) return false;
     final generation = _generation;
     submitting = true;
     clearOutcome();
     notifyListeners();
-    PianoRoomBooking? booking;
-    var accepted = false;
+    final reports = <VoidCallback>[];
+    PianoRoomFailureCode? failed;
     try {
-      booking = await operation();
-      accepted = true;
+      await operation(reports.add);
     } on PianoRoomFailure catch (failure) {
-      if (!_disposed && generation == _generation) {
-        mutationFailure = failure.code;
-      }
+      failed = failure.code;
     } catch (_) {
-      if (!_disposed && generation == _generation) {
-        mutationFailure = PianoRoomFailureCode.unavailable;
-      }
+      failed = PianoRoomFailureCode.unavailable;
     }
     // a host error propagates from here, after the screen has been settled
     try {
-      if (accepted && !_accountRetired) report(booking);
+      if (!_accountRetired) _reportAll(reports);
     } finally {
       if (!_disposed) {
-        submitting = false;
-        if (generation == _generation) {
-          if (accepted) confirmedBooking = booking;
-          if (mutationFailure == PianoRoomFailureCode.campusAccountRequired) {
-            _applyLoadFailure(
-              selectedWeek,
-              PianoRoomFailureCode.campusAccountRequired,
-            );
-          }
-          if (canRetryLoad) {
-            await load();
-          } else {
-            notifyListeners();
-          }
-        } else {
-          notifyListeners();
-        }
+        await _settle(
+          isCurrent: generation == _generation,
+          failed: failed,
+          isChanged: reports.isNotEmpty,
+        );
       }
     }
-    return accepted && !_disposed && generation == _generation;
+    return failed == null && !_disposed && generation == _generation;
+  }
+
+  // one that throws does not keep the others from the host
+  void _reportAll(Iterable<VoidCallback> reports) {
+    if (reports.isEmpty) return;
+    try {
+      reports.first();
+    } finally {
+      _reportAll(reports.skip(1));
+    }
+  }
+
+  Future<void> _settle({
+    required bool isCurrent,
+    required PianoRoomFailureCode? failed,
+    required bool isChanged,
+  }) async {
+    submitting = false;
+    if (!isCurrent) {
+      _accepted.clear();
+      clearOutcome();
+      // the open week was loaded before the change
+      if (isChanged && canRetryLoad) return load();
+      return notifyListeners();
+    }
+    mutationFailure = failed;
+    wasChanged = isChanged;
+    _picks.removeWhere(_accepted.containsKey);
+    if (failed == PianoRoomFailureCode.campusAccountRequired) {
+      _applyLoadFailure(
+        selectedWeek,
+        PianoRoomFailureCode.campusAccountRequired,
+      );
+    }
+    if (canRetryLoad) return load();
+    notifyListeners();
   }
 
   @override

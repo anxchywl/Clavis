@@ -1,6 +1,7 @@
 library;
 
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'src/application/piano_room_controller.dart';
 import 'src/application/piano_room_scope.dart';
@@ -26,6 +27,8 @@ class PianoRoomFeature extends StatefulWidget {
     this.refreshInterval = const Duration(seconds: 30),
     this.onBooked,
     this.onReleased,
+    this.isOpeningReminderOn,
+    this.onOpeningReminderChanged,
   });
   final PianoRoomSession session;
   final PianoRoomRepository repository;
@@ -34,6 +37,10 @@ class PianoRoomFeature extends StatefulWidget {
   final Duration refreshInterval;
   final void Function(PianoRoomBooking booking)? onBooked;
   final void Function(String bookingId)? onReleased;
+
+  // the bell beside the opening time, there is none without both
+  final ValueListenable<bool>? isOpeningReminderOn;
+  final ValueChanged<bool>? onOpeningReminderChanged;
   @override
   State<PianoRoomFeature> createState() => _PianoRoomFeatureState();
 }
@@ -127,14 +134,10 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
     child: PianoRoomScope(
       key: ValueKey(widget.session.studentId),
       controller: _controller,
-      child: Navigator(
+      child: PianoRoomScreen(
         key: ObjectKey(_controller),
-        onGenerateRoute: (_) => PageRouteBuilder<void>(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const PianoRoomScreen(),
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-        ),
+        isReminding: widget.isOpeningReminderOn,
+        onRemindChanged: widget.onOpeningReminderChanged,
       ),
     ),
   );
