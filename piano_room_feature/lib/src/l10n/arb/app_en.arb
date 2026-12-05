@@ -131,6 +131,14 @@
       }
     }
   },
+  "nextWeekOpensAt": "Next week opens {date} at 21:00",
+  "@nextWeekOpensAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "opensAt": "Opens {date} at 21:00",
   "@opensAt": {
     "placeholders": {

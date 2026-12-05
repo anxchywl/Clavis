@@ -200,6 +200,11 @@ void main() {
     expect(week.days.first.slots.first.bookingId, isNull);
     expect(week.days.first.slots.first.isEligible, isFalse);
     expect(week.days.first.slots[1].belongsToCurrentStudent, isTrue);
-    expect(week.days.first.availableCount, 11);
+    expect(
+      week.days.first.slots.where(
+        (slot) => slot.availability == SlotAvailability.available,
+      ),
+      hasLength(11),
+    );
   });
 }

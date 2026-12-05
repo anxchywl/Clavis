@@ -297,7 +297,7 @@ class _WeekBody extends StatelessWidget {
           children: [
             _SectionTitle(roomLongDay(s, day.date)),
             Text(
-              s.availableCount(day.availableCount),
+              s.availableCount(c.freeSlots(day)),
               style: AppTextStyles.of(context).bodySmall.copyWith(color: ink),
             ),
           ],
@@ -337,6 +337,7 @@ class _Status extends StatelessWidget {
     final ink = roomInk(context);
     final quota = week.quota;
     final window = c.window;
+    final nextOpening = c.nextOpening;
     return Semantics(
       liveRegion: true,
       container: true,
@@ -361,6 +362,12 @@ class _Status extends StatelessWidget {
           if (window == BookingWindowStatus.upcoming)
             Text(
               s.opensAt(roomLongDay(s, c.policy.opensAt(c.selectedWeek))),
+              textAlign: TextAlign.center,
+              style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
+            ),
+          if (nextOpening != null)
+            Text(
+              s.nextWeekOpensAt(roomLongDay(s, nextOpening)),
               textAlign: TextAlign.center,
               style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
             ),
@@ -503,6 +510,7 @@ class _DayStrip extends StatelessWidget {
         Expanded(
           child: _DayCell(
             day: week.days[index],
+            freeSlots: controller.freeSlots(week.days[index]),
             selected: controller.selectedDay == index,
             onPressed: () => controller.selectDay(index),
           ),
@@ -514,10 +522,12 @@ class _DayStrip extends StatelessWidget {
 class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
+    required this.freeSlots,
     required this.selected,
     required this.onPressed,
   });
   final PianoRoomDay day;
+  final int freeSlots;
   final bool selected;
   final VoidCallback onPressed;
 
@@ -534,8 +544,7 @@ class _DayCell extends StatelessWidget {
       selected: selected,
       onTap: onPressed,
       button: true,
-      label:
-          '${roomDate(s, day.date)}, ${s.availableCount(day.availableCount)}',
+      label: '${roomDate(s, day.date)}, ${s.availableCount(freeSlots)}',
       value: booked ? s.ownSlot : null,
       excludeSemantics: true,
       child: InkWell(

@@ -36,6 +36,17 @@ class PianoRoomPolicy {
         : current;
   }
 
+  int initialDay(DateTime now) {
+    final monday = initialWeek(now);
+    return mondayOf(now) == monday ? local(now).weekday - 1 : 0;
+  }
+
+  // null once the coming week has opened, since nothing is left to wait for
+  DateTime? nextOpening(DateTime now) {
+    final opens = opensAt(shiftDays(mondayOf(now), 7));
+    return now.isBefore(opens) ? opens : null;
+  }
+
   bool countsTowardQuota(BookingStatus status) =>
       status != BookingStatus.released;
   WeeklyQuota quota(

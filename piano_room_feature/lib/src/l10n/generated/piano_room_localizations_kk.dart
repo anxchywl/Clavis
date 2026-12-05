@@ -220,6 +220,11 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
   }
 
   @override
+  String nextWeekOpensAt(String date) {
+    return 'Келесі апта $date сағат 21:00-де ашылады';
+  }
+
+  @override
   String opensAt(String date) {
     return '$date сағат 21:00-де ашылады';
   }

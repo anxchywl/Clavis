@@ -18,7 +18,8 @@ class PianoRoomController extends ChangeNotifier {
     required this.now,
     this.onBooked,
     this.onReleased,
-  }) : selectedWeek = policy.initialWeek(now());
+  }) : selectedWeek = policy.initialWeek(now()),
+       selectedDay = policy.initialDay(now());
 
   final PianoRoomRepository repository;
   final PianoRoomPolicy policy;
@@ -28,7 +29,7 @@ class PianoRoomController extends ChangeNotifier {
   final void Function(String bookingId)? onReleased;
 
   DateTime selectedWeek;
-  int selectedDay = 0;
+  int selectedDay;
   PianoRoomWeek? week;
   SchedulePhase phase = SchedulePhase.loading;
   PianoRoomFailureCode? loadFailure;
@@ -50,6 +51,22 @@ class PianoRoomController extends ChangeNotifier {
   bool get hasStaleData => week != null && loadFailure != null;
   bool get canRetryLoad =>
       loadFailure != PianoRoomFailureCode.campusAccountRequired;
+
+  // a slot that has started is taken by nobody but is no longer free
+  int freeSlots(PianoRoomDay day) => day.slots
+      .where(
+        (slot) =>
+            slot.availability == SlotAvailability.available &&
+            slot.start.isAfter(now()),
+      )
+      .length;
+
+  // only the week in progress is asked when the next one opens
+  DateTime? get nextOpening =>
+      window == BookingWindowStatus.closed &&
+          selectedWeek == policy.mondayOf(now())
+      ? policy.nextOpening(now())
+      : null;
 
   bool eligible(PianoRoomSlot slot) =>
       phase == SchedulePhase.ready &&

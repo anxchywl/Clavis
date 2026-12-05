@@ -445,6 +445,12 @@ abstract class PianoRoomLocalizations {
   /// **'{start} - {end}'**
   String timeRange(String start, String end);
 
+  /// No description provided for @nextWeekOpensAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Next week opens {date} at 21:00'**
+  String nextWeekOpensAt(String date);
+
   /// No description provided for @opensAt.
   ///
   /// In en, this message translates to:

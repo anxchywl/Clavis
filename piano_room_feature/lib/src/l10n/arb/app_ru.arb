@@ -64,5 +64,6 @@
   "releaseSuccess": "Время освобождено",
   "weekLabel": "{start} - {end}",
   "timeRange": "{start} - {end}",
+  "nextWeekOpensAt": "Следующая неделя откроется {date} в 21:00",
   "opensAt": "Откроется {date} в 21:00"
 }

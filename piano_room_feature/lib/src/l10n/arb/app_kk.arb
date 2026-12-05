@@ -64,5 +64,6 @@
   "releaseSuccess": "Орын босатылды",
   "weekLabel": "{start} - {end}",
   "timeRange": "{start} - {end}",
+  "nextWeekOpensAt": "Келесі апта {date} сағат 21:00-де ашылады",
   "opensAt": "{date} сағат 21:00-де ашылады"
 }

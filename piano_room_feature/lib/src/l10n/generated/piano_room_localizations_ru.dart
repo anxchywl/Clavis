@@ -226,6 +226,11 @@ class PianoRoomLocalizationsRu extends PianoRoomLocalizations {
   }
 
   @override
+  String nextWeekOpensAt(String date) {
+    return 'Следующая неделя откроется $date в 21:00';
+  }
+
+  @override
   String opensAt(String date) {
     return 'Откроется $date в 21:00';
   }

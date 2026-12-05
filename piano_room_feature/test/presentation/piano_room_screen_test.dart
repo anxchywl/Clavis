@@ -721,6 +721,32 @@ void main() {
     semantics.dispose();
     await stop(tester);
   });
+  testWidgets('the week in progress opens on today and says when next opens', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final wednesday = p.date(2026, 9, 23, 14, 30);
+    await tester.pumpWidget(
+      host(testRepository(p, now: () => wednesday), clock: () => wednesday),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Wednesday, September 23'), findsOneWidget);
+    expect(find.text('7 free slots'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Sep 22, 2026, No free slots'),
+      findsOneWidget,
+    );
+    expect(find.text('Booking is closed'), findsOneWidget);
+    expect(
+      find.text('Next week opens Sunday, September 27 at 21:00'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Next week opens'), findsNothing);
+    semantics.dispose();
+    await stop(tester);
+  });
   testWidgets('week and day controls change schedule', (tester) async {
     await tester.pumpWidget(host(testRepository(p)));
     await tester.pumpAndSettle();

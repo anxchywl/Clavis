@@ -67,9 +67,6 @@ class PianoRoomDay {
     : slots = List.unmodifiable(slots);
   final DateTime date;
   final List<PianoRoomSlot> slots;
-  int get availableCount => slots
-      .where((slot) => slot.availability == SlotAvailability.available)
-      .length;
 }
 
 class WeeklyQuota {
