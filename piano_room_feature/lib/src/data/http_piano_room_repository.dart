@@ -17,6 +17,8 @@ import '../domain/piano_room_snapshot_validator.dart';
 const Set<String> loopbackHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
 
 class HttpPianoRoomRepository implements PianoRoomRepository {
+  static const _tokenTimeout = Duration(seconds: 10);
+
   HttpPianoRoomRepository({
     required this.baseUri,
     required this.idToken,
@@ -108,7 +110,7 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     }
 
     var response = await attempt();
-    if (response.statusCode == 401 && await onSessionExpired()) {
+    if (response.statusCode == 401 && await _renewSession()) {
       response = await attempt();
     }
     final decoded = _decode(response.body);
@@ -122,9 +124,17 @@ class HttpPianoRoomRepository implements PianoRoomRepository {
     return decoded['data'];
   }
 
+  Future<bool> _renewSession() async {
+    try {
+      return await onSessionExpired().timeout(_tokenTimeout);
+    } on TimeoutException {
+      throw const PianoRoomFailure(PianoRoomFailureCode.offline);
+    }
+  }
+
   Future<String> _requestToken() async {
     try {
-      return await idToken().timeout(const Duration(seconds: 10));
+      return await idToken().timeout(_tokenTimeout);
     } on Exception catch (error) {
       if (error is! TimeoutException &&
           error is! SocketException &&

@@ -74,7 +74,7 @@ Server time decides every rule. The client learns the offset from `meta.server_t
 
 The client:
 
-- awaits the host token provider for up to 10 seconds before each HTTP attempt and keeps tokens out of feature state and logs
+- awaits the host token provider and a session renewal for up to 10 seconds each, and keeps tokens out of feature state and logs
 - validates each returned week before showing it
 - sends one request id per slot and reuses it after an unclear failure
 - maps codes to localized text and never shows server text

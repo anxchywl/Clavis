@@ -411,6 +411,21 @@ void main() {
       expect(expiries, 1);
     });
 
+    testWidgets('a stalled session renewal is offline', (tester) async {
+      client.handler = (_) => error(401, 'token_invalid');
+      final renewal = Completer<bool>();
+      final repo = repository(onSessionExpired: () => renewal.future);
+      final result = expectLater(
+        repo.loadWeek(monday),
+        throwsA(failure(PianoRoomFailureCode.offline)),
+      );
+
+      await tester.pump(const Duration(seconds: 10));
+      renewal.complete(true);
+      await result;
+      expect(client.sent, hasLength(1));
+    });
+
     testWidgets('a stalled retry token lookup is offline', (tester) async {
       client.handler = (_) => error(401, 'token_invalid');
       final retryToken = Completer<String>();
