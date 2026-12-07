@@ -7,9 +7,11 @@ NUmer mounts the online-only `piano_room_feature` from a Clavis git tag in NUmer
 direction is `piano_room_app -> piano_room_feature -> numer_ui`. Hosts use the
 feature's public entry points. The feature never imports a host.
 
-The host owns identity, theme, locale, and navigation chrome. NUmer wraps the
-feature's nested navigator in `NumerModuleScaffold`. The feature's `onBooked` and
-`onReleased` hooks let NUmer update the account's Upcoming items and reminders.
+The host owns identity, theme, and locale. The feature brings its own header, which
+scrolls away, and NUmer opens it in `NumerModuleScaffold.bare`. Its sheets go to the
+root navigator. The `onBooked` and `onReleased` hooks let NUmer update the account's
+Upcoming items and reminders, and `isOpeningReminderOn` with `onOpeningReminderChanged`
+show the bell.
 The host checks the account before applying late callbacks.
 
 Domain is pure Dart. Application depends on domain interfaces. Presentation never
@@ -22,8 +24,7 @@ decides booking rules with server time. Never describe mocks as production enfor
 Use NUmer's `docs/DESIGN.md` and map existing module colours
 to theme roles as described in section 9. The `numer_ui` package supplies tokens
 and components, is pinned by a `numer-ui-v<version>` git tag, and changes only in
-NUmer. Reuse existing `AppColors`, `AppTextStyles`, and `AppSpacing` tokens at
-compatibility call sites. Use the `Numer*` API for new UI. Give every icon-only
+NUmer. Use the `Numer*` API, not `compat.dart`. Give every icon-only
 control a tooltip or semantics label.
 
 Every visible string belongs in the EN, RU, and KK ARB files in

@@ -50,7 +50,7 @@ void main() {
     await tester.pumpWidget(const PianoRoomApp());
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
-    expect(find.text('Piano Room'), findsOneWidget);
+    expect(find.text('Piano room'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

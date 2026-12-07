@@ -8,16 +8,18 @@ The host owns identity, theme, locale, clock, policy, and repository setup. The 
 
 In remote mode the host supplies `idToken({forceRefresh})`, awaited before each HTTP attempt, and `onSessionExpired`, called once per request on a 401. The repository keeps the provider without storing the token. If the host renews the session and returns true, the repository asks the provider for a token again and retries once. A false return or a second 401 reports the service as unavailable. The optional `onBooked` and `onReleased` callbacks of `PianoRoomFeature` run as soon as the service accepts a change, before the schedule reloads, even if the feature has closed or the week has changed meanwhile. A change that finishes after the mounted feature switched to another student is not reported. A host that removes the feature on sign-out receives the late callback and checks the account itself.
 
-`numer_ui` comes from the NUmer repository by git tag, from its packages/numer_ui directory, and is changed only there. The feature uses the names in `package:numer_ui/compat.dart`, which read the host theme, so a host builds that theme with `NumerTheme.build`.
+`numer_ui` comes from the NUmer repository by git tag, from its packages/numer_ui directory, and is changed only there. The feature uses `package:numer_ui/numer_ui.dart`, which reads the host theme, so a host builds that theme with `NumerTheme.build`.
 
 ## Layers
 
 - Domain is pure Dart. It contains models, policy, timezone rules, failures, validation, and the repository interface.
 - Application contains the controller and scope. It depends only on domain interfaces.
 - Data contains the HTTP repository, the mock repository, and demo fixtures. `piano_room_feature/lib/piano_room_remote.dart` and `piano_room_feature/lib/piano_room_development.dart` are the two factories a host can import.
-- Presentation contains the schedule and sheets. It never imports data code.
+- Presentation contains the week and the sheet of one hour. It never imports data code.
 
 `PianoRoomFeature` creates and disposes the controller. It replaces the controller when the session's student id, policy, or repository changes. Old responses cannot update another week or session. Loads run one at a time, and rapid navigation keeps only the latest selected week.
+
+The service books one slot per request, so two picked hours are two requests one after the other, each with its own request ID. A conflict on one does not stop the other; any other failure does, and the picks that are left stay for a retry. An accepted booking is shown as the student's own even when the refresh after it fails.
 
 Repository results are checked before the UI uses them. The check covers the requested week, day and slot order, IDs, booking references, quota, and student privacy.
 
@@ -37,7 +39,7 @@ The first load shows a static skeleton with one loading announcement. Cached con
 
 The timer defaults to 30 seconds. It reloads an open window while the schedule is current and idle. Closed and upcoming windows update time-based UI without a periodic network request. The timer pauses when the app is inactive, and resuming triggers a reload if a load or submission is not already in progress.
 
-The schedule uses existing numer_ui tokens. Sheets are scrollable and safe-area aware. Large text is not clamped. The screen and sheets respect the platform’s reduced-motion setting.
+The schedule uses existing numer_ui tokens. The sheet is scrollable and safe-area aware. Text inside the week grid grows up to 1.3 times, so seven columns still fit; all other text is not clamped. The screen and the sheet respect the platform’s reduced-motion setting.
 
 ## Backend
 
