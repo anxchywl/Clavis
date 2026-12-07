@@ -104,7 +104,7 @@ void main() {
     test('a made booking and its release are each reported once', () async {
       final c = reporting(testRepository(p));
       await c.load();
-      expect(await c.book(c.week!.days.first.slots.first), isTrue);
+      expect(await c.book([c.week!.days.first.slots.first]), isTrue);
       final booking = booked.single;
       expect(booking.slotId, c.week!.days.first.slots.first.id);
       expect(released, isEmpty);
@@ -119,7 +119,7 @@ void main() {
         ..bookError = const PianoRoomFailure(PianoRoomFailureCode.conflict);
       final c = reporting(repo);
       await c.load();
-      expect(await c.book(c.week!.days.first.slots.first), isFalse);
+      expect(await c.book([c.week!.days.first.slots.first]), isFalse);
       expect(c.mutationFailure, PianoRoomFailureCode.conflict);
       expect(booked, isEmpty);
       expect(released, isEmpty);
@@ -138,7 +138,7 @@ void main() {
         );
         await c.load();
         await expectLater(
-          c.book(c.week!.days.first.slots.first),
+          c.book([c.week!.days.first.slots.first]),
           throwsStateError,
         );
         expect(c.mutationFailure, isNull);
@@ -154,16 +154,16 @@ void main() {
     await c.load();
     expect(c.window, BookingWindowStatus.open);
     final slot = c.week!.days.first.slots.first;
-    expect(c.eligible(slot), isTrue);
-    expect(await c.book(slot), isTrue);
-    expect(c.confirmedBooking, isNotNull);
+    expect(c.isFree(slot), isTrue);
+    expect(await c.book([slot]), isTrue);
+    expect(c.wasChanged, isTrue);
     expect(c.week!.quota.booked, 1);
-    expect(await c.book(slot), isTrue);
+    expect(await c.book([slot]), isTrue);
     expect(c.week!.quota.booked, 1);
     expect(c.canRelease(c.week!.bookings.single), isTrue);
     expect(await c.release(c.week!.bookings.single), isTrue);
     expect(c.week!.quota.booked, 0);
-    expect(await c.book(c.week!.days.first.slots.first), isTrue);
+    expect(await c.book([c.week!.days.first.slots.first]), isTrue);
     expect(c.week!.quota.booked, 1);
     c.dispose();
   });
@@ -171,13 +171,13 @@ void main() {
     final repo = testRepository(p)..conflictOnNextBooking = true;
     final c = controller(repo);
     await c.load();
-    expect(await c.book(c.week!.days.first.slots.first), isFalse);
+    expect(await c.book([c.week!.days.first.slots.first]), isFalse);
     expect(c.mutationFailure, PianoRoomFailureCode.conflict);
     expect(
       c.week!.days.first.slots.first.availability,
       SlotAvailability.unavailable,
     );
-    expect(c.confirmedBooking, isNull);
+    expect(c.wasChanged, isFalse);
     c.dispose();
   });
   test(
@@ -192,10 +192,10 @@ void main() {
       await c.load();
       final slot = c.week!.days.first.slots.first;
       repo.offline = true;
-      expect(await c.book(slot), isFalse);
+      expect(await c.book([slot]), isFalse);
       expect(c.mutationFailure, PianoRoomFailureCode.offline);
       repo.offline = false;
-      expect(await c.book(slot), isTrue);
+      expect(await c.book([slot]), isTrue);
       c.dispose();
     },
   );
@@ -242,12 +242,12 @@ void main() {
       repo.loadError = null;
       await c.load();
       repo.bookError = StateError('mutation detail');
-      expect(await c.book(c.week!.days.first.slots.first), isFalse);
+      expect(await c.book([c.week!.days.first.slots.first]), isFalse);
       expect(c.mutationFailure, PianoRoomFailureCode.unavailable);
       repo.bookError = null;
       repo.loadError = StateError('refresh detail');
-      expect(await c.book(c.week!.days.first.slots.first), isTrue);
-      expect(c.confirmedBooking, isNotNull);
+      expect(await c.book([c.week!.days.first.slots.first]), isTrue);
+      expect(c.wasChanged, isTrue);
       expect(c.hasStaleData, isTrue);
       expect(c.loadFailure, PianoRoomFailureCode.unavailable);
       c.dispose();
@@ -260,8 +260,8 @@ void main() {
       final c = controller(repo);
       final initialMonday = c.selectedWeek;
       final initial = c.load();
-      final next = c.moveWeek(1);
-      final back = c.moveWeek(-1);
+      final back = c.showWeek(isNext: false);
+      final next = c.showWeek(isNext: true);
       expect(c.selectedWeek, initialMonday);
       expect(repo.loads, hasLength(1));
       expect(repo.maxActiveLoads, 1);
@@ -299,8 +299,8 @@ void main() {
       final c = controller(repo);
       addTearDown(c.dispose);
       final initial = c.load();
-      final next = c.moveWeek(1);
-      final back = c.moveWeek(-1);
+      final back = c.showWeek(isNext: false);
+      final next = c.showWeek(isNext: true);
       repo.loads.single.completeError(
         const PianoRoomFailure(PianoRoomFailureCode.campusAccountRequired),
       );
@@ -312,44 +312,37 @@ void main() {
       await Future.wait([initial, next, back]);
     },
   );
-  test(
-    'changing weeks discards older responses and preserves selected weekday',
-    () async {
-      final repo = DelayedRepository();
-      final c = controller(repo);
-      final first = c.load();
-      c.selectDay(3);
-      c.selectDay(3);
-      c.selectDay(-1);
-      final second = c.moveWeek(1);
-      final selected = c.selectedWeek;
-      repo.loads[0].complete(
-        p.schedule(
-          monday: p.shiftDays(selected, -7),
-          now: now,
-          studentId: student.studentId,
-          bookings: [],
-          effectiveLimit: 2,
-        ),
-      );
-      await Future<void>.delayed(Duration.zero);
-      final current = p.schedule(
-        monday: selected,
+  test('changing weeks discards older responses', () async {
+    final repo = DelayedRepository();
+    final c = controller(repo);
+    final first = c.load();
+    final second = c.showWeek(isNext: false);
+    final selected = c.selectedWeek;
+    repo.loads[0].complete(
+      p.schedule(
+        monday: p.shiftDays(selected, 7),
         now: now,
         studentId: student.studentId,
         bookings: [],
         effectiveLimit: 2,
-      );
-      repo.loads[1].complete(current);
-      await second;
-      await first;
-      expect(c.week!.monday, selected);
-      expect(c.selectedDay, 3);
-      expect(c.phase, SchedulePhase.ready);
-      await c.moveWeek(0);
-      c.dispose();
-    },
-  );
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    final current = p.schedule(
+      monday: selected,
+      now: now,
+      studentId: student.studentId,
+      bookings: [],
+      effectiveLimit: 2,
+    );
+    repo.loads[1].complete(current);
+    await second;
+    await first;
+    expect(c.week!.monday, selected);
+    expect(c.phase, SchedulePhase.ready);
+    await c.showWeek(isNext: false);
+    c.dispose();
+  });
   test(
     'disposed session cannot publish a late response into another session',
     () async {
@@ -380,11 +373,13 @@ void main() {
       final c = controller(repo);
       await c.load();
       final initial = c.selectedWeek;
-      await c.moveWeek(-1);
+      expect(c.isNextWeek, isTrue);
+      await c.showWeek(isNext: false);
+      expect(c.selectedWeek, p.shiftDays(initial, -7));
       expect(c.window, BookingWindowStatus.closed);
-      await c.moveWeek(2);
-      expect(c.selectedWeek, p.shiftDays(initial, 7));
-      expect(c.window, BookingWindowStatus.upcoming);
+      await c.showWeek(isNext: true);
+      expect(c.selectedWeek, initial);
+      expect(c.window, BookingWindowStatus.open);
       repo.emptySchedule = true;
       await c.load();
       expect(c.phase, SchedulePhase.empty);
@@ -396,17 +391,17 @@ void main() {
     final c = controller(repo);
     await c.load();
     final slot = c.week!.days.first.slots.first;
-    final mutation = c.book(slot);
+    final mutation = c.book([slot]);
     expect(c.submitting, isTrue);
-    expect(await c.book(slot), isFalse);
-    await c.moveWeek(1);
+    expect(await c.book([slot]), isFalse);
+    await c.showWeek(isNext: false);
     final selected = c.selectedWeek;
     repo.commit.complete();
     expect(await mutation, isFalse);
     expect(c.week!.monday, selected);
-    expect(c.confirmedBooking, isNull);
+    expect(c.wasChanged, isFalse);
     expect(c.week!.quota.booked, 0);
-    await c.moveWeek(-1);
+    await c.showWeek(isNext: true);
     expect(c.week!.quota.booked, 1);
     c.dispose();
   });
@@ -416,7 +411,7 @@ void main() {
       final repo = DelayedMutationRepository(testRepository(p));
       final c = controller(repo);
       await c.load();
-      final pending = c.book(c.week!.days.first.slots.first);
+      final pending = c.book([c.week!.days.first.slots.first]);
       c.dispose();
       repo.commit.complete();
       expect(await pending, isFalse);
