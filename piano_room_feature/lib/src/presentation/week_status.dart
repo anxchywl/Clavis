@@ -5,7 +5,6 @@ import 'package:numer_ui/numer_ui.dart';
 import '../application/piano_room_controller.dart';
 import '../domain/piano_room_models.dart';
 import '../l10n/piano_room_strings.dart';
-import 'opening_bell.dart';
 import 'piano_room_formatting.dart';
 
 const double _lineHeight = 48;
@@ -40,7 +39,14 @@ class WeekStatus extends StatelessWidget {
             children: [
               Flexible(child: _Line(_status(s))),
               if (_isWaiting && isReminding != null && onRemindChanged != null)
-                OpeningBell(isOn: isReminding, onChanged: onRemindChanged),
+                ValueListenableBuilder(
+                  valueListenable: isReminding,
+                  builder: (context, isOn, _) => NumerBell(
+                    isOn: isOn,
+                    label: s.remindOpening,
+                    onChanged: onRemindChanged,
+                  ),
+                ),
             ],
           ),
         ),

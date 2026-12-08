@@ -7,7 +7,6 @@ import '../application/piano_room_controller.dart';
 import '../domain/piano_room_failure.dart';
 import '../domain/piano_room_models.dart';
 import '../l10n/piano_room_strings.dart';
-import 'drawn_check.dart';
 import 'piano_room_formatting.dart';
 
 const Duration _farewell = Duration(milliseconds: 1400);
@@ -95,7 +94,7 @@ class _HourSheetState extends State<HourSheet> {
               ),
               const SizedBox(height: NumerSpace.lg),
               if (_isReleased)
-                const DrawnCheck()
+                const NumerDrawnCheck()
               else
                 ListenableBuilder(
                   listenable: _controller,
