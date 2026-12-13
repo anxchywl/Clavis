@@ -80,8 +80,6 @@ class WeeklyQuota {
   final int defaultLimit;
   int get remaining => (limit - booked).clamp(0, limit);
   bool get isPenalized => limit < defaultLimit;
-  int afterBooking({required bool alreadyCounted}) =>
-      booked + (alreadyCounted ? 0 : 1);
 }
 
 class PianoRoomWeek {

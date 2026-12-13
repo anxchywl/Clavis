@@ -9,76 +9,70 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
   PianoRoomLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get title => 'Piano Room';
+  String get title => 'Piano room';
 
   @override
-  String get location => 'Block D6, Room 055';
+  String get place =>
+      'Block D6, Room 055\nKey at reception, leave your ID there';
 
   @override
-  String get previousWeek => 'Previous week';
+  String get thisWeek => 'This week';
 
   @override
   String get nextWeek => 'Next week';
 
   @override
-  String get upcoming => 'Booking has not opened yet';
+  String get opensSunday => 'Next week opens Sunday at 21:00';
 
   @override
-  String get open => 'Booking is open';
+  String get remindOpening => 'Remind me when booking opens';
+
+  @override
+  String get nextWeekIsOpen => 'Next week is open';
 
   @override
   String get closed => 'Booking is closed';
 
   @override
-  String get unavailable => 'Booking status is unavailable';
-
-  @override
-  String quota(int booked, int limit) {
-    return '$booked of $limit weekly slots used';
-  }
-
-  @override
-  String remaining(int count) {
+  String hoursBooked(int booked, int limit) {
     String _temp0 = intl.Intl.pluralLogic(
-      count,
+      limit,
       locale: localeName,
-      other: '$count bookings remaining',
-      one: '$count booking remaining',
-      zero: 'No bookings remaining',
+      other: '$booked of $limit hours booked',
+      zero: 'No hours for you this week',
     );
     return '$_temp0';
   }
 
   @override
-  String get penalty =>
-      'Your weekly limit has been reduced. Only an administrator can restore it.';
-
-  @override
-  String get available => 'Available';
-
-  @override
-  String get otherBooking => 'Unavailable';
-
-  @override
-  String get ownSlot => 'Your booking';
-
-  @override
-  String get notEligible => 'Not open for booking';
-
-  @override
-  String get bookSlot => 'Book';
-
-  @override
-  String availableCount(int count) {
+  String allBooked(int limit) {
     String _temp0 = intl.Intl.pluralLogic(
-      count,
+      limit,
       locale: localeName,
-      other: '$count free slots',
-      one: '$count free slot',
-      zero: 'No free slots',
+      other: 'All hours booked',
+      two: 'Both hours booked',
+      one: 'Your hour is booked',
     );
     return '$_temp0';
   }
+
+  @override
+  String get penalty => 'Your weekly limit is reduced';
+
+  @override
+  String get available => 'free';
+
+  @override
+  String get otherBooking => 'taken';
+
+  @override
+  String get ownSlot => 'yours';
+
+  @override
+  String get picked => 'picked';
+
+  @override
+  String get notEligible => 'cannot be booked';
 
   @override
   String slotLabel(String date, String time, String status) {
@@ -86,116 +80,90 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
   }
 
   @override
-  String get myBookings => 'My bookings';
+  String bookOne(String slot) {
+    return 'Book $slot';
+  }
 
   @override
-  String get noBookings => 'You have no bookings for this week.';
+  String bookMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Book $count hours',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get release => 'Release slot';
+  String get yourHour => 'Your hour';
 
   @override
-  String get releaseBlocked =>
-      'Release is unavailable within 10 minutes of the start or after the booking ends.';
-
-  @override
-  String get confirmed => 'Confirmed';
+  String get release => 'Release';
 
   @override
   String get released => 'Released';
 
   @override
+  String get releaseBlocked => 'It can no longer be released';
+
+  @override
   String get completed => 'Completed';
 
   @override
-  String get dropped => 'Dropped, counts toward your quota';
+  String get dropped => 'Dropped, counts toward your limit';
 
   @override
-  String get noShow => 'No-show, counts toward your quota';
+  String get noShow => 'No-show, counts toward your limit';
 
   @override
-  String get confirmTitle => 'Confirm booking';
-
-  @override
-  String get confirm => 'Book this slot';
-
-  @override
-  String get cancel => 'Cancel';
-
-  @override
-  String get done => 'Done';
-
-  @override
-  String get success => 'Booking confirmed';
-
-  @override
-  String quotaImpact(int count, int limit) {
-    return 'After booking: $count of $limit weekly slots used.';
-  }
-
-  @override
-  String get reminder =>
-      'Collect the key at reception and leave your ID card. If you cannot come, release the slot at least 10 minutes before it starts.';
-
-  @override
-  String get loading => 'Loading the weekly schedule';
+  String get loading => 'Loading the week';
 
   @override
   String get loadingHint => 'Loading';
 
   @override
   String stale(String error) {
-    return 'The schedule may be out of date. $error';
+    return '$error The hours may have changed.';
   }
 
   @override
-  String get mutationAcceptedStale =>
-      'Your change was accepted, but the schedule could not be refreshed. The displayed schedule may be out of date.';
+  String get acceptedStale => 'Done, but the week could not be refreshed.';
 
   @override
-  String get submitting => 'Saving your booking';
-
-  @override
-  String get empty => 'No schedule is available for this week.';
+  String get empty => 'No schedule for this week';
 
   @override
   String get retry => 'Retry';
 
   @override
-  String get offline =>
-      'You are offline. Reconnect and try again. Availability has not been verified.';
+  String get offline => 'You are offline.';
 
   @override
-  String get serviceUnavailable =>
-      'Piano room is unavailable right now, try again later.';
+  String get serviceUnavailable => 'Piano room is unavailable right now.';
 
   @override
-  String get conflict =>
-      'Someone else booked this slot. The schedule has been refreshed; choose another time.';
+  String conflict(String slot) {
+    return 'Someone else just took $slot.';
+  }
 
   @override
-  String get conflictUnverified =>
-      'Someone else booked this slot. Reconnect to refresh the schedule.';
+  String get quotaError => 'You have no hours left this week.';
 
   @override
-  String get quotaError => 'You have reached your weekly booking limit.';
+  String get windowError => 'Booking is closed.';
 
   @override
-  String get windowError => 'The booking window is closed.';
+  String get pastError => 'This hour has already started.';
 
   @override
-  String get pastError => 'This slot has already started.';
-
-  @override
-  String get deadlineError => 'The release deadline has passed.';
+  String get deadlineError => 'It can no longer be released.';
 
   @override
   String get campusAccountRequired =>
       'Piano room is for NU students.\nSign in to NUmer with your university email (@nu.edu.kz) to use it.';
 
   @override
-  String get genericError =>
-      'This action is unavailable. Refresh the schedule and try again.';
+  String get genericError => 'This did not work. Try again.';
 
   @override
   String get developmentClosed =>
@@ -206,28 +174,7 @@ class PianoRoomLocalizationsEn extends PianoRoomLocalizations {
       'This build is missing the settings it needs to reach the booking service.';
 
   @override
-  String get releaseTitle => 'Release this slot?';
-
-  @override
-  String get releaseSuccess => 'Slot released';
-
-  @override
-  String weekLabel(String start, String end) {
-    return '$start - $end';
-  }
-
-  @override
   String timeRange(String start, String end) {
-    return '$start - $end';
-  }
-
-  @override
-  String nextWeekOpensAt(String date) {
-    return 'Next week opens $date at 21:00';
-  }
-
-  @override
-  String opensAt(String date) {
-    return 'Opens $date at 21:00';
+    return '$start – $end';
   }
 }

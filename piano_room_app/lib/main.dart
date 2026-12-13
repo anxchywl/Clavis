@@ -1,6 +1,6 @@
-import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:numer_ui/numer_ui.dart';
 import 'package:piano_room_feature/piano_room_feature.dart';
 import 'package:piano_room_feature/piano_room_development.dart';
 import 'package:piano_room_feature/piano_room_remote.dart';
@@ -154,7 +154,10 @@ class _Closed extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: Center(
-        child: Padding(padding: AppSpacing.screenPadding, child: Text(message)),
+        child: Padding(
+          padding: const EdgeInsets.all(NumerSpace.lg),
+          child: Text(message),
+        ),
       ),
     ),
   );

@@ -1,6 +1,7 @@
 library;
 
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'src/application/piano_room_controller.dart';
 import 'src/application/piano_room_scope.dart';
@@ -26,6 +27,9 @@ class PianoRoomFeature extends StatefulWidget {
     this.refreshInterval = const Duration(seconds: 30),
     this.onBooked,
     this.onReleased,
+    this.onWeekLoaded,
+    this.isOpeningReminderOn,
+    this.onOpeningReminderChanged,
   });
   final PianoRoomSession session;
   final PianoRoomRepository repository;
@@ -34,6 +38,13 @@ class PianoRoomFeature extends StatefulWidget {
   final Duration refreshInterval;
   final void Function(PianoRoomBooking booking)? onBooked;
   final void Function(String bookingId)? onReleased;
+
+  // every complete answer, also when it shows what is known already
+  final void Function(PianoRoomWeek week)? onWeekLoaded;
+
+  // the bell beside the opening time, there is none without both
+  final ValueListenable<bool>? isOpeningReminderOn;
+  final ValueChanged<bool>? onOpeningReminderChanged;
   @override
   State<PianoRoomFeature> createState() => _PianoRoomFeatureState();
 }
@@ -95,6 +106,7 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
       // read through the widget, so a rebuilt host callback needs no new state
       onBooked: (booking) => widget.onBooked?.call(booking),
       onReleased: (bookingId) => widget.onReleased?.call(bookingId),
+      onWeekLoaded: (week) => widget.onWeekLoaded?.call(week),
     );
     unawaited(_controller.load());
   }
@@ -127,14 +139,10 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
     child: PianoRoomScope(
       key: ValueKey(widget.session.studentId),
       controller: _controller,
-      child: Navigator(
+      child: PianoRoomScreen(
         key: ObjectKey(_controller),
-        onGenerateRoute: (_) => PageRouteBuilder<void>(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const PianoRoomScreen(),
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-        ),
+        isReminding: widget.isOpeningReminderOn,
+        onRemindChanged: widget.onOpeningReminderChanged,
       ),
     ),
   );

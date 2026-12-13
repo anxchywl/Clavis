@@ -1,15 +1,15 @@
 {
   "@@locale": "en",
-  "title": "Piano Room",
-  "location": "Block D6, Room 055",
-  "previousWeek": "Previous week",
+  "title": "Piano room",
+  "place": "Block D6, Room 055\nKey at reception, leave your ID there",
+  "thisWeek": "This week",
   "nextWeek": "Next week",
-  "upcoming": "Booking has not opened yet",
-  "open": "Booking is open",
+  "opensSunday": "Next week opens Sunday at 21:00",
+  "remindOpening": "Remind me when booking opens",
+  "nextWeekIsOpen": "Next week is open",
   "closed": "Booking is closed",
-  "unavailable": "Booking status is unavailable",
-  "quota": "{booked} of {limit} weekly slots used",
-  "@quota": {
+  "hoursBooked": "{limit, plural, =0{No hours for you this week} other{{booked} of {limit} hours booked}}",
+  "@hoursBooked": {
     "placeholders": {
       "booked": {
         "type": "int"
@@ -19,28 +19,20 @@
       }
     }
   },
-  "remaining": "{count, plural, =0{No bookings remaining} one{{count} booking remaining} other{{count} bookings remaining}}",
-  "@remaining": {
+  "allBooked": "{limit, plural, =1{Your hour is booked} =2{Both hours booked} other{All hours booked}}",
+  "@allBooked": {
     "placeholders": {
-      "count": {
+      "limit": {
         "type": "int"
       }
     }
   },
-  "penalty": "Your weekly limit has been reduced. Only an administrator can restore it.",
-  "available": "Available",
-  "otherBooking": "Unavailable",
-  "ownSlot": "Your booking",
-  "notEligible": "Not open for booking",
-  "bookSlot": "Book",
-  "availableCount": "{count, plural, =0{No free slots} one{{count} free slot} other{{count} free slots}}",
-  "@availableCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "penalty": "Your weekly limit is reduced",
+  "available": "free",
+  "otherBooking": "taken",
+  "ownSlot": "yours",
+  "picked": "picked",
+  "notEligible": "cannot be booked",
   "slotLabel": "{date}, {time}, {status}",
   "@slotLabel": {
     "placeholders": {
@@ -55,35 +47,32 @@
       }
     }
   },
-  "myBookings": "My bookings",
-  "noBookings": "You have no bookings for this week.",
-  "release": "Release slot",
-  "releaseBlocked": "Release is unavailable within 10 minutes of the start or after the booking ends.",
-  "confirmed": "Confirmed",
-  "released": "Released",
-  "completed": "Completed",
-  "dropped": "Dropped, counts toward your quota",
-  "noShow": "No-show, counts toward your quota",
-  "confirmTitle": "Confirm booking",
-  "confirm": "Book this slot",
-  "cancel": "Cancel",
-  "done": "Done",
-  "success": "Booking confirmed",
-  "quotaImpact": "After booking: {count} of {limit} weekly slots used.",
-  "@quotaImpact": {
+  "bookOne": "Book {slot}",
+  "@bookOne": {
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "bookMany": "{count, plural, other{Book {count} hours}}",
+  "@bookMany": {
     "placeholders": {
       "count": {
-        "type": "int"
-      },
-      "limit": {
         "type": "int"
       }
     }
   },
-  "reminder": "Collect the key at reception and leave your ID card. If you cannot come, release the slot at least 10 minutes before it starts.",
-  "loading": "Loading the weekly schedule",
+  "yourHour": "Your hour",
+  "release": "Release",
+  "released": "Released",
+  "releaseBlocked": "It can no longer be released",
+  "completed": "Completed",
+  "dropped": "Dropped, counts toward your limit",
+  "noShow": "No-show, counts toward your limit",
+  "loading": "Loading the week",
   "loadingHint": "Loading",
-  "stale": "The schedule may be out of date. {error}",
+  "stale": "{error} The hours may have changed.",
   "@stale": {
     "placeholders": {
       "error": {
@@ -91,58 +80,34 @@
       }
     }
   },
-  "mutationAcceptedStale": "Your change was accepted, but the schedule could not be refreshed. The displayed schedule may be out of date.",
-  "submitting": "Saving your booking",
-  "empty": "No schedule is available for this week.",
+  "acceptedStale": "Done, but the week could not be refreshed.",
+  "empty": "No schedule for this week",
   "retry": "Retry",
-  "offline": "You are offline. Reconnect and try again. Availability has not been verified.",
-  "serviceUnavailable": "Piano room is unavailable right now, try again later.",
-  "conflict": "Someone else booked this slot. The schedule has been refreshed; choose another time.",
-  "conflictUnverified": "Someone else booked this slot. Reconnect to refresh the schedule.",
-  "quotaError": "You have reached your weekly booking limit.",
-  "windowError": "The booking window is closed.",
-  "pastError": "This slot has already started.",
-  "deadlineError": "The release deadline has passed.",
-  "campusAccountRequired": "Piano room is for NU students.\nSign in to NUmer with your university email (@nu.edu.kz) to use it.",
-  "genericError": "This action is unavailable. Refresh the schedule and try again.",
-  "developmentClosed": "Standalone access is available only in debug development builds.",
-  "developmentMisconfigured": "This build is missing the settings it needs to reach the booking service.",
-  "releaseTitle": "Release this slot?",
-  "releaseSuccess": "Slot released",
-  "weekLabel": "{start} - {end}",
-  "@weekLabel": {
+  "offline": "You are offline.",
+  "serviceUnavailable": "Piano room is unavailable right now.",
+  "conflict": "Someone else just took {slot}.",
+  "@conflict": {
     "placeholders": {
-      "start": {
-        "type": "String"
-      },
-      "end": {
+      "slot": {
         "type": "String"
       }
     }
   },
-  "timeRange": "{start} - {end}",
+  "quotaError": "You have no hours left this week.",
+  "windowError": "Booking is closed.",
+  "pastError": "This hour has already started.",
+  "deadlineError": "It can no longer be released.",
+  "campusAccountRequired": "Piano room is for NU students.\nSign in to NUmer with your university email (@nu.edu.kz) to use it.",
+  "genericError": "This did not work. Try again.",
+  "developmentClosed": "Standalone access is available only in debug development builds.",
+  "developmentMisconfigured": "This build is missing the settings it needs to reach the booking service.",
+  "timeRange": "{start} – {end}",
   "@timeRange": {
     "placeholders": {
       "start": {
         "type": "String"
       },
       "end": {
-        "type": "String"
-      }
-    }
-  },
-  "nextWeekOpensAt": "Next week opens {date} at 21:00",
-  "@nextWeekOpensAt": {
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "opensAt": "Opens {date} at 21:00",
-  "@opensAt": {
-    "placeholders": {
-      "date": {
         "type": "String"
       }
     }

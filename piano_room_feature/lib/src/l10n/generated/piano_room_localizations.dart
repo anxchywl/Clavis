@@ -106,20 +106,20 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @title.
   ///
   /// In en, this message translates to:
-  /// **'Piano Room'**
+  /// **'Piano room'**
   String get title;
 
-  /// No description provided for @location.
+  /// No description provided for @place.
   ///
   /// In en, this message translates to:
-  /// **'Block D6, Room 055'**
-  String get location;
+  /// **'Block D6, Room 055\nKey at reception, leave your ID there'**
+  String get place;
 
-  /// No description provided for @previousWeek.
+  /// No description provided for @thisWeek.
   ///
   /// In en, this message translates to:
-  /// **'Previous week'**
-  String get previousWeek;
+  /// **'This week'**
+  String get thisWeek;
 
   /// No description provided for @nextWeek.
   ///
@@ -127,17 +127,23 @@ abstract class PianoRoomLocalizations {
   /// **'Next week'**
   String get nextWeek;
 
-  /// No description provided for @upcoming.
+  /// No description provided for @opensSunday.
   ///
   /// In en, this message translates to:
-  /// **'Booking has not opened yet'**
-  String get upcoming;
+  /// **'Next week opens Sunday at 21:00'**
+  String get opensSunday;
 
-  /// No description provided for @open.
+  /// No description provided for @remindOpening.
   ///
   /// In en, this message translates to:
-  /// **'Booking is open'**
-  String get open;
+  /// **'Remind me when booking opens'**
+  String get remindOpening;
+
+  /// No description provided for @nextWeekIsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Next week is open'**
+  String get nextWeekIsOpen;
 
   /// No description provided for @closed.
   ///
@@ -145,65 +151,53 @@ abstract class PianoRoomLocalizations {
   /// **'Booking is closed'**
   String get closed;
 
-  /// No description provided for @unavailable.
+  /// No description provided for @hoursBooked.
   ///
   /// In en, this message translates to:
-  /// **'Booking status is unavailable'**
-  String get unavailable;
+  /// **'{limit, plural, =0{No hours for you this week} other{{booked} of {limit} hours booked}}'**
+  String hoursBooked(int booked, int limit);
 
-  /// No description provided for @quota.
+  /// No description provided for @allBooked.
   ///
   /// In en, this message translates to:
-  /// **'{booked} of {limit} weekly slots used'**
-  String quota(int booked, int limit);
-
-  /// No description provided for @remaining.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{No bookings remaining} one{{count} booking remaining} other{{count} bookings remaining}}'**
-  String remaining(int count);
+  /// **'{limit, plural, =1{Your hour is booked} =2{Both hours booked} other{All hours booked}}'**
+  String allBooked(int limit);
 
   /// No description provided for @penalty.
   ///
   /// In en, this message translates to:
-  /// **'Your weekly limit has been reduced. Only an administrator can restore it.'**
+  /// **'Your weekly limit is reduced'**
   String get penalty;
 
   /// No description provided for @available.
   ///
   /// In en, this message translates to:
-  /// **'Available'**
+  /// **'free'**
   String get available;
 
   /// No description provided for @otherBooking.
   ///
   /// In en, this message translates to:
-  /// **'Unavailable'**
+  /// **'taken'**
   String get otherBooking;
 
   /// No description provided for @ownSlot.
   ///
   /// In en, this message translates to:
-  /// **'Your booking'**
+  /// **'yours'**
   String get ownSlot;
+
+  /// No description provided for @picked.
+  ///
+  /// In en, this message translates to:
+  /// **'picked'**
+  String get picked;
 
   /// No description provided for @notEligible.
   ///
   /// In en, this message translates to:
-  /// **'Not open for booking'**
+  /// **'cannot be booked'**
   String get notEligible;
-
-  /// No description provided for @bookSlot.
-  ///
-  /// In en, this message translates to:
-  /// **'Book'**
-  String get bookSlot;
-
-  /// No description provided for @availableCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{No free slots} one{{count} free slot} other{{count} free slots}}'**
-  String availableCount(int count);
 
   /// No description provided for @slotLabel.
   ///
@@ -211,41 +205,41 @@ abstract class PianoRoomLocalizations {
   /// **'{date}, {time}, {status}'**
   String slotLabel(String date, String time, String status);
 
-  /// No description provided for @myBookings.
+  /// No description provided for @bookOne.
   ///
   /// In en, this message translates to:
-  /// **'My bookings'**
-  String get myBookings;
+  /// **'Book {slot}'**
+  String bookOne(String slot);
 
-  /// No description provided for @noBookings.
+  /// No description provided for @bookMany.
   ///
   /// In en, this message translates to:
-  /// **'You have no bookings for this week.'**
-  String get noBookings;
+  /// **'{count, plural, other{Book {count} hours}}'**
+  String bookMany(int count);
+
+  /// No description provided for @yourHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Your hour'**
+  String get yourHour;
 
   /// No description provided for @release.
   ///
   /// In en, this message translates to:
-  /// **'Release slot'**
+  /// **'Release'**
   String get release;
-
-  /// No description provided for @releaseBlocked.
-  ///
-  /// In en, this message translates to:
-  /// **'Release is unavailable within 10 minutes of the start or after the booking ends.'**
-  String get releaseBlocked;
-
-  /// No description provided for @confirmed.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirmed'**
-  String get confirmed;
 
   /// No description provided for @released.
   ///
   /// In en, this message translates to:
   /// **'Released'**
   String get released;
+
+  /// No description provided for @releaseBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'It can no longer be released'**
+  String get releaseBlocked;
 
   /// No description provided for @completed.
   ///
@@ -256,61 +250,19 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @dropped.
   ///
   /// In en, this message translates to:
-  /// **'Dropped, counts toward your quota'**
+  /// **'Dropped, counts toward your limit'**
   String get dropped;
 
   /// No description provided for @noShow.
   ///
   /// In en, this message translates to:
-  /// **'No-show, counts toward your quota'**
+  /// **'No-show, counts toward your limit'**
   String get noShow;
-
-  /// No description provided for @confirmTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm booking'**
-  String get confirmTitle;
-
-  /// No description provided for @confirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Book this slot'**
-  String get confirm;
-
-  /// No description provided for @cancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get cancel;
-
-  /// No description provided for @done.
-  ///
-  /// In en, this message translates to:
-  /// **'Done'**
-  String get done;
-
-  /// No description provided for @success.
-  ///
-  /// In en, this message translates to:
-  /// **'Booking confirmed'**
-  String get success;
-
-  /// No description provided for @quotaImpact.
-  ///
-  /// In en, this message translates to:
-  /// **'After booking: {count} of {limit} weekly slots used.'**
-  String quotaImpact(int count, int limit);
-
-  /// No description provided for @reminder.
-  ///
-  /// In en, this message translates to:
-  /// **'Collect the key at reception and leave your ID card. If you cannot come, release the slot at least 10 minutes before it starts.'**
-  String get reminder;
 
   /// No description provided for @loading.
   ///
   /// In en, this message translates to:
-  /// **'Loading the weekly schedule'**
+  /// **'Loading the week'**
   String get loading;
 
   /// No description provided for @loadingHint.
@@ -322,25 +274,19 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @stale.
   ///
   /// In en, this message translates to:
-  /// **'The schedule may be out of date. {error}'**
+  /// **'{error} The hours may have changed.'**
   String stale(String error);
 
-  /// No description provided for @mutationAcceptedStale.
+  /// No description provided for @acceptedStale.
   ///
   /// In en, this message translates to:
-  /// **'Your change was accepted, but the schedule could not be refreshed. The displayed schedule may be out of date.'**
-  String get mutationAcceptedStale;
-
-  /// No description provided for @submitting.
-  ///
-  /// In en, this message translates to:
-  /// **'Saving your booking'**
-  String get submitting;
+  /// **'Done, but the week could not be refreshed.'**
+  String get acceptedStale;
 
   /// No description provided for @empty.
   ///
   /// In en, this message translates to:
-  /// **'No schedule is available for this week.'**
+  /// **'No schedule for this week'**
   String get empty;
 
   /// No description provided for @retry.
@@ -352,49 +298,43 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @offline.
   ///
   /// In en, this message translates to:
-  /// **'You are offline. Reconnect and try again. Availability has not been verified.'**
+  /// **'You are offline.'**
   String get offline;
 
   /// No description provided for @serviceUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Piano room is unavailable right now, try again later.'**
+  /// **'Piano room is unavailable right now.'**
   String get serviceUnavailable;
 
   /// No description provided for @conflict.
   ///
   /// In en, this message translates to:
-  /// **'Someone else booked this slot. The schedule has been refreshed; choose another time.'**
-  String get conflict;
-
-  /// No description provided for @conflictUnverified.
-  ///
-  /// In en, this message translates to:
-  /// **'Someone else booked this slot. Reconnect to refresh the schedule.'**
-  String get conflictUnverified;
+  /// **'Someone else just took {slot}.'**
+  String conflict(String slot);
 
   /// No description provided for @quotaError.
   ///
   /// In en, this message translates to:
-  /// **'You have reached your weekly booking limit.'**
+  /// **'You have no hours left this week.'**
   String get quotaError;
 
   /// No description provided for @windowError.
   ///
   /// In en, this message translates to:
-  /// **'The booking window is closed.'**
+  /// **'Booking is closed.'**
   String get windowError;
 
   /// No description provided for @pastError.
   ///
   /// In en, this message translates to:
-  /// **'This slot has already started.'**
+  /// **'This hour has already started.'**
   String get pastError;
 
   /// No description provided for @deadlineError.
   ///
   /// In en, this message translates to:
-  /// **'The release deadline has passed.'**
+  /// **'It can no longer be released.'**
   String get deadlineError;
 
   /// No description provided for @campusAccountRequired.
@@ -406,7 +346,7 @@ abstract class PianoRoomLocalizations {
   /// No description provided for @genericError.
   ///
   /// In en, this message translates to:
-  /// **'This action is unavailable. Refresh the schedule and try again.'**
+  /// **'This did not work. Try again.'**
   String get genericError;
 
   /// No description provided for @developmentClosed.
@@ -421,41 +361,11 @@ abstract class PianoRoomLocalizations {
   /// **'This build is missing the settings it needs to reach the booking service.'**
   String get developmentMisconfigured;
 
-  /// No description provided for @releaseTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Release this slot?'**
-  String get releaseTitle;
-
-  /// No description provided for @releaseSuccess.
-  ///
-  /// In en, this message translates to:
-  /// **'Slot released'**
-  String get releaseSuccess;
-
-  /// No description provided for @weekLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'{start} - {end}'**
-  String weekLabel(String start, String end);
-
   /// No description provided for @timeRange.
   ///
   /// In en, this message translates to:
-  /// **'{start} - {end}'**
+  /// **'{start} – {end}'**
   String timeRange(String start, String end);
-
-  /// No description provided for @nextWeekOpensAt.
-  ///
-  /// In en, this message translates to:
-  /// **'Next week opens {date} at 21:00'**
-  String nextWeekOpensAt(String date);
-
-  /// No description provided for @opensAt.
-  ///
-  /// In en, this message translates to:
-  /// **'Opens {date} at 21:00'**
-  String opensAt(String date);
 }
 
 class _PianoRoomLocalizationsDelegate

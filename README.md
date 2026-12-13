@@ -10,13 +10,13 @@ data and an optional development backend.
 
 ## Features
 
-- A week at a glance: seven days in one row, with a mark on the days you have
-  booked
-- Thirteen slots a day from 09:00 to 22:00, with other students' slots shown
-  only as unavailable
-- Booking and releasing from a bottom sheet, each confirmed before it counts
-- Weekly booking limit, with swipe navigation between weeks
-- Booking for next week opens on Sunday from 21:00 to 22:00, Almaty time
+- The whole week on one screen: seven days by thirteen hours from 09:00 to
+  22:00, with other students' hours shown only as taken
+- Pick up to two hours and book them with one tap
+- A tap on your own hour releases it
+- This week and the next, turned by a word or a swipe
+- Booking for next week opens on Sunday from 21:00 to 22:00, Almaty time, and a
+  host can offer a bell that reminds of it
 - English, Russian and Kazakh, in light and dark mode
 - A backend that commits each booking atomically, replays retries safely and
   decides every rule with server time

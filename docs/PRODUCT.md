@@ -4,7 +4,7 @@
 
 The Piano Room is in Block D6, Room 055. It is open from 09:00 to 22:00 in the Asia/Almaty timezone. Each day has thirteen one-hour slots. The normal weekly limit is two bookings per student.
 
-A week runs from Monday to Sunday. Booking for the next week opens on Sunday at 21:00 and closes at 22:00. Exactly 21:00 is open. Exactly 22:00 is closed. Other weeks can be viewed, but they cannot be booked.
+A week runs from Monday to Sunday. Booking for the next week opens on Sunday at 21:00 and closes at 22:00. Exactly 21:00 is open. Exactly 22:00 is closed. The current week can be viewed, but it cannot be booked. Other weeks are not shown.
 
 The app opens on the current week before Sunday at 21:00. From 21:00, it opens on the next week. Quota belongs to the week of the booked slot.
 
@@ -30,9 +30,9 @@ If you cannot attend, release the slot in the app at least ten minutes before it
 
 ## User experience
 
-The schedule shows seven days, thirteen slots for the selected day, quota, and the student's own bookings. Another student's booking appears only as unavailable. Their name, ID, booking ID, and history are never shown.
+The schedule shows seven days by thirteen slots at once, and one line with the hours booked or the next opening. A tap picks a free slot, up to the remaining quota; one more replaces the oldest pick. One button books all picks. A tap on the student's own slot shows where the key is and releases it while that is allowed. Another student's booking appears only as taken. Their name, ID, booking ID, and history are never shown.
 
-Booking success appears only after repository confirmation. A conflict refreshes the selected week. If a request may have committed before the connection failed, retry uses the same request ID.
+Booking success appears only after repository confirmation. A conflict refreshes the selected week and names the lost slot; the other pick is still booked. If a request may have committed before the connection failed, retry uses the same request ID.
 
 All visible and semantic text is available in English, Russian, and Kazakh. Dates and times always use the room timezone.
 

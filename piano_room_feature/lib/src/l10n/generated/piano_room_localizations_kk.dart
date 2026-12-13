@@ -12,71 +12,67 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
   String get title => 'Фортепиано бөлмесі';
 
   @override
-  String get location => 'D6 блогы, 055-бөлме';
+  String get place =>
+      'D6 блогы, 055-бөлме\nКілт ресепшнде, ID картаңызды қалдырыңыз';
 
   @override
-  String get previousWeek => 'Алдыңғы апта';
+  String get thisWeek => 'Осы апта';
 
   @override
   String get nextWeek => 'Келесі апта';
 
   @override
-  String get upcoming => 'Брондау әлі ашылған жоқ';
+  String get opensSunday => 'Келесі апта жексенбіде сағат 21:00-де ашылады';
 
   @override
-  String get open => 'Брондау ашық';
+  String get remindOpening => 'Брондау ашылғанда еске салу';
+
+  @override
+  String get nextWeekIsOpen => 'Келесі апта ашық';
 
   @override
   String get closed => 'Брондау жабық';
 
   @override
-  String get unavailable => 'Брондау күйі қолжетімсіз';
-
-  @override
-  String quota(int booked, int limit) {
-    return 'Апталық орындар пайдаланылды: $booked / $limit';
-  }
-
-  @override
-  String remaining(int count) {
+  String hoursBooked(int booked, int limit) {
     String _temp0 = intl.Intl.pluralLogic(
-      count,
+      limit,
       locale: localeName,
-      other: '$count брондау қалды',
-      zero: 'Қалған брондау жоқ',
+      other: 'Брондалған сағат: $booked / $limit',
+      zero: 'Осы аптаға сағат жоқ',
     );
     return '$_temp0';
   }
 
   @override
-  String get penalty =>
-      'Апталық лимитіңіз азайтылды. Оны тек әкімші қалпына келтіре алады.';
-
-  @override
-  String get available => 'Бос';
-
-  @override
-  String get otherBooking => 'Бос емес';
-
-  @override
-  String get ownSlot => 'Сіздің брондауыңыз';
-
-  @override
-  String get notEligible => 'Брондауға қолжетімсіз';
-
-  @override
-  String get bookSlot => 'Брондау';
-
-  @override
-  String availableCount(int count) {
+  String allBooked(int limit) {
     String _temp0 = intl.Intl.pluralLogic(
-      count,
+      limit,
       locale: localeName,
-      other: '$count бос орын',
-      zero: 'Бос орын жоқ',
+      other: 'Барлық сағат брондалды',
+      two: 'Екі сағат та брондалды',
+      one: 'Сағатыңыз брондалды',
     );
     return '$_temp0';
   }
+
+  @override
+  String get penalty => 'Апталық лимитіңіз азайтылды';
+
+  @override
+  String get available => 'бос';
+
+  @override
+  String get otherBooking => 'бос емес';
+
+  @override
+  String get ownSlot => 'сіздікі';
+
+  @override
+  String get picked => 'таңдалды';
+
+  @override
+  String get notEligible => 'брондауға болмайды';
 
   @override
   String slotLabel(String date, String time, String status) {
@@ -84,23 +80,31 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
   }
 
   @override
-  String get myBookings => 'Менің брондауларым';
+  String bookOne(String slot) {
+    return 'Брондау: $slot';
+  }
 
   @override
-  String get noBookings => 'Осы аптада брондауыңыз жоқ.';
+  String bookMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count сағатты брондау',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get release => 'Брондаудан бас тарту';
+  String get yourHour => 'Сіздің сағатыңыз';
 
   @override
-  String get releaseBlocked =>
-      'Басталуына 10 минуттан аз уақыт қалғанда немесе брондау аяқталғаннан кейін бас тарту мүмкін емес.';
-
-  @override
-  String get confirmed => 'Расталды';
+  String get release => 'Босату';
 
   @override
   String get released => 'Босатылды';
+
+  @override
+  String get releaseBlocked => 'Енді босату мүмкін емес';
 
   @override
   String get completed => 'Аяқталды';
@@ -109,91 +113,57 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
   String get dropped => 'Қолданылмады, лимитте есептеледі';
 
   @override
-  String get noShow => 'Келмеді, лимитте есептеледі';
+  String get noShow => 'Келмедіңіз, лимитте есептеледі';
 
   @override
-  String get confirmTitle => 'Брондауды растаңыз';
-
-  @override
-  String get confirm => 'Брондау';
-
-  @override
-  String get cancel => 'Бас тарту';
-
-  @override
-  String get done => 'Дайын';
-
-  @override
-  String get success => 'Брондау расталды';
-
-  @override
-  String quotaImpact(int count, int limit) {
-    return 'Брондаудан кейін: апталық $limit орынның $count орны пайдаланылады.';
-  }
-
-  @override
-  String get reminder =>
-      'Кілтті қабылдау орнынан алып, студенттік картаңызды қалдырыңыз. Келе алмасаңыз, басталуына кемінде 10 минут қалғанда брондаудан бас тартыңыз.';
-
-  @override
-  String get loading => 'Апталық кесте жүктелуде';
+  String get loading => 'Апта жүктелуде';
 
   @override
   String get loadingHint => 'Жүктелуде';
 
   @override
   String stale(String error) {
-    return 'Кесте ескірген болуы мүмкін. $error';
+    return '$error Сағаттар өзгерген болуы мүмкін.';
   }
 
   @override
-  String get mutationAcceptedStale =>
-      'Өзгеріс қабылданды, бірақ кестені жаңарту мүмкін болмады. Көрсетілген кесте ескірген болуы мүмкін.';
+  String get acceptedStale => 'Дайын, бірақ аптаны жаңарту мүмкін болмады.';
 
   @override
-  String get submitting => 'Брондау сақталуда';
-
-  @override
-  String get empty => 'Осы аптаға кесте жоқ.';
+  String get empty => 'Осы аптаға кесте жоқ';
 
   @override
   String get retry => 'Қайталау';
 
   @override
-  String get offline =>
-      'Байланыс жоқ. Қайта қосылып, әрекетті қайталаңыз. Орындардың қолжетімділігі тексерілген жоқ.';
+  String get offline => 'Байланыс жоқ.';
 
   @override
-  String get serviceUnavailable =>
-      'Фортепиано бөлмесі қазір қолжетімсіз. Кейінірек қайталап көріңіз.';
+  String get serviceUnavailable => 'Фортепиано бөлмесі қазір қолжетімсіз.';
 
   @override
-  String get conflict =>
-      'Бұл орынды басқа адам брондап қойды. Кесте жаңартылды; басқа уақытты таңдаңыз.';
+  String conflict(String slot) {
+    return '$slot уақытын басқа адам алып қойды.';
+  }
 
   @override
-  String get conflictUnverified =>
-      'Бұл орынды басқа адам брондап қойды. Кестені жаңарту үшін желіге қосылыңыз.';
+  String get quotaError => 'Бұл аптада сағатыңыз қалмады.';
 
   @override
-  String get quotaError => 'Апталық брондау лимитіне жеттіңіз.';
+  String get windowError => 'Брондау жабық.';
 
   @override
-  String get windowError => 'Брондау уақыты аяқталды.';
+  String get pastError => 'Бұл сағат басталып кетті.';
 
   @override
-  String get pastError => 'Бұл уақыт басталып кетті.';
-
-  @override
-  String get deadlineError => 'Бас тарту мерзімі өтті.';
+  String get deadlineError => 'Енді босату мүмкін емес.';
 
   @override
   String get campusAccountRequired =>
       'Фортепиано бөлмесі NU студенттеріне арналған.\nБөлмені пайдалану үшін NUmer қолданбасына университеттік поштаңызбен (@nu.edu.kz) кіріңіз.';
 
   @override
-  String get genericError =>
-      'Бұл әрекет қолжетімсіз. Кестені жаңартып, қайталап көріңіз.';
+  String get genericError => 'Бұл орындалмады. Қайталап көріңіз.';
 
   @override
   String get developmentClosed =>
@@ -204,28 +174,7 @@ class PianoRoomLocalizationsKk extends PianoRoomLocalizations {
       'Бұл нұсқада брондау сервисіне қосылу баптаулары жоқ.';
 
   @override
-  String get releaseTitle => 'Бұл орыннан бас тартасыз ба?';
-
-  @override
-  String get releaseSuccess => 'Орын босатылды';
-
-  @override
-  String weekLabel(String start, String end) {
-    return '$start - $end';
-  }
-
-  @override
   String timeRange(String start, String end) {
-    return '$start - $end';
-  }
-
-  @override
-  String nextWeekOpensAt(String date) {
-    return 'Келесі апта $date сағат 21:00-де ашылады';
-  }
-
-  @override
-  String opensAt(String date) {
-    return '$date сағат 21:00-де ашылады';
+    return '$start – $end';
   }
 }

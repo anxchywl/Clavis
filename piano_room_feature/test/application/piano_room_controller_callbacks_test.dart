@@ -63,10 +63,9 @@ void main() {
   test('a booking is reported before the schedule reloads', () async {
     final slot = freeSlot();
     repo.loads = Completer<void>();
-    final pending = c.book(slot);
+    final pending = c.book([slot]);
     await pumpEventQueue();
     expect(booked, [slot.id]);
-    expect(c.confirmedBooking?.slotId, slot.id);
     repo.loads!.complete();
     expect(await pending, isTrue);
     expect(booked, hasLength(1));
@@ -76,7 +75,7 @@ void main() {
   test('a booking that finishes after disposal is still reported', () async {
     final slot = freeSlot();
     repo.changes = Completer<void>();
-    final pending = c.book(slot);
+    final pending = c.book([slot]);
     c.dispose();
     repo.changes!.complete();
     expect(await pending, isFalse);
@@ -96,18 +95,18 @@ void main() {
   test('a booking that finishes in another week is still reported', () async {
     final slot = freeSlot();
     repo.changes = Completer<void>();
-    final pending = c.book(slot);
-    await c.moveWeek(1);
+    final pending = c.book([slot]);
+    await c.showWeek(isNext: false);
     repo.changes!.complete();
     expect(await pending, isFalse);
     expect(booked, [slot.id]);
-    expect(c.confirmedBooking, isNull);
+    expect(c.wasChanged, isFalse);
     c.dispose();
   });
 
   test('a retired account hears nothing', () async {
     repo.changes = Completer<void>();
-    final pending = c.book(freeSlot());
+    final pending = c.book([freeSlot()]);
     c.retireAccount();
     c.dispose();
     repo.changes!.complete();
@@ -118,7 +117,7 @@ void main() {
   test('a change refused after disposal is not reported', () async {
     final slot = freeSlot();
     repo.changes = Completer<void>();
-    final pending = c.book(slot);
+    final pending = c.book([slot]);
     c.dispose();
     repo.changes!.completeError(
       const PianoRoomFailure(PianoRoomFailureCode.conflict),

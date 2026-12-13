@@ -1,602 +1,198 @@
-import 'package:numer_ui/compat.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:numer_ui/numer_ui.dart';
 
 import '../application/piano_room_controller.dart';
 import '../application/piano_room_scope.dart';
 import '../domain/piano_room_models.dart';
 import '../l10n/piano_room_strings.dart';
-import 'booking_sheet.dart';
+import 'booking_bar.dart';
+import 'hour_sheet.dart';
 import 'piano_room_formatting.dart';
-import 'piano_room_widgets.dart';
-import 'slot_row.dart';
+import 'week_grid.dart';
+import 'week_pager.dart';
+import 'week_status.dart';
 
-// a phone column even on a tablet, so rows never stretch across the screen
-const double _readingWidth = AppSpacing.xxxl * 12;
+// a phone column even on a tablet, so cells never stretch across the screen
+const double _readingWidth = 576;
 
-// a flick faster than this turns the week, a slow drag is left alone
-const double _swipeVelocity = AppSpacing.xxl * 10;
-
-const Duration _motion = Duration(milliseconds: 260);
-
-class PianoRoomScreen extends StatelessWidget {
-  const PianoRoomScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PianoRoomScope.of(context);
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: c,
-          builder: (context, _) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _readingWidth),
-              child: ListView(
-                padding: AppSpacing.screenPadding.copyWith(
-                  bottom: AppSpacing.xl + MediaQuery.paddingOf(context).bottom,
-                ),
-                children: [
-                  const _Header(),
-                  AppSpacing.verticalDf,
-                  if (c.canRetryLoad) _WeekSwitcher(controller: c),
-                  _WeekPager(controller: c),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final ink = roomInk(context);
-    return Column(
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            s.title,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.of(context).headlineSmall.copyWith(color: ink),
-          ),
-        ),
-        Text(
-          s.location,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
-        ),
-      ],
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Text(
-      text,
-      style: AppTextStyles.of(
-        context,
-      ).sectionHeader.copyWith(color: roomInk(context)),
-    ),
-  );
-}
-
-class _WeekSwitcher extends StatelessWidget {
-  const _WeekSwitcher({required this.controller});
-  final PianoRoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final c = controller;
-    final ink = roomInk(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            AppIconButton(
-              icon: AppIcons.chevronLeft,
-              size: AppIconButtonSize.large,
-              tooltip: s.previousWeek,
-              onPressed: () => c.moveWeek(-1),
-            ),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : _motion,
-                  child: Text(
-                    roomWeek(
-                      s,
-                      c.selectedWeek,
-                      c.policy.shiftDays(c.selectedWeek, 6),
-                    ),
-                    key: ValueKey(c.selectedWeek),
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.of(
-                      context,
-                    ).titleMedium.copyWith(color: ink),
-                  ),
-                ),
-              ),
-            ),
-            AppIconButton(
-              icon: AppIcons.chevronRight,
-              size: AppIconButtonSize.large,
-              tooltip: s.nextWeek,
-              onPressed: () => c.moveWeek(1),
-            ),
-          ],
-        ),
-        // a refresh keeps its room so the schedule below never jumps
-        SizedBox(
-          height: AppSpacing.dividerThick,
-          child: c.refreshing
-              ? ExcludeSemantics(
-                  child: LinearProgressIndicator(
-                    minHeight: AppSpacing.dividerThick,
-                    color: roomAccent(context),
-                    backgroundColor: roomBorder(context),
-                  ),
-                )
-              : null,
-        ),
-      ],
-    );
-  }
-}
-
-// the week slides in from the side it was asked for, by arrow or by swipe
-class _WeekPager extends StatefulWidget {
-  const _WeekPager({required this.controller});
-  final PianoRoomController controller;
-
-  @override
-  State<_WeekPager> createState() => _WeekPagerState();
-}
-
-class _WeekPagerState extends State<_WeekPager> {
-  late DateTime _week = widget.controller.selectedWeek;
-  var _direction = 1;
-
-  @override
-  void didUpdateWidget(_WeekPager oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final week = widget.controller.selectedWeek;
-    if (week != _week) {
-      _direction = week.isAfter(_week) ? 1 : -1;
-      _week = week;
-    }
-  }
-
-  void _swiped(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity.abs() < _swipeVelocity) return;
-    widget.controller.moveWeek(velocity < 0 ? 1 : -1);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final key = ValueKey(_week);
-    final still = MediaQuery.disableAnimationsOf(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: _swiped,
-      child: AnimatedSwitcher(
-        duration: still ? Duration.zero : _motion,
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
-        ),
-        transitionBuilder: (child, animation) {
-          // the new week enters from the swipe side, the old one leaves
-          // towards the other
-          final entering = child.key == key;
-          final from = Offset((entering ? _direction : -_direction) * 0.25, 0);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(begin: from, end: Offset.zero).animate(animation),
-              child: child,
-            ),
-          );
-        },
-        child: KeyedSubtree(
-          key: key,
-          child: _WeekBody(controller: widget.controller),
-        ),
-      ),
-    );
-  }
-}
-
-class _WeekBody extends StatelessWidget {
-  const _WeekBody({required this.controller});
-  final PianoRoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final c = controller;
-    final week = c.week;
-    if (c.phase == SchedulePhase.loading && week == null) {
-      return Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.df),
-        child: ScheduleSkeleton(loadingLabel: s.loading),
-      );
-    }
-    if (c.phase == SchedulePhase.failed) {
-      return RoomStateMessage(
-        title: failureMessage(s, c.loadFailure!),
-        actionLabel: s.retry,
-        onAction: c.canRetryLoad ? c.load : null,
-      );
-    }
-    if (c.phase == SchedulePhase.empty || week == null) {
-      return RoomStateMessage(
-        title: s.empty,
-        actionLabel: s.retry,
-        onAction: c.load,
-      );
-    }
-    final ink = roomInk(context);
-    final day = week.days[c.selectedDay];
-    // a released booking no longer holds anything, so it is not listed
-    final bookings = [
-      for (final booking in week.bookings)
-        if (booking.status != BookingStatus.released) booking,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSpacing.verticalSm,
-        _Status(controller: c, week: week),
-        if (c.hasStaleData)
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    s.stale(failureMessage(s, c.loadFailure!)),
-                    style: AppTextStyles.of(
-                      context,
-                    ).bodyMedium.copyWith(color: roomDanger(context)),
-                  ),
-                ),
-              ),
-              RoomTextAction(label: s.retry, onPressed: c.load),
-            ],
-          ),
-        AppSpacing.verticalXl,
-        _DayStrip(controller: c, week: week),
-        AppSpacing.verticalXl,
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.sm,
-          children: [
-            _SectionTitle(roomLongDay(s, day.date)),
-            Text(
-              s.availableCount(c.freeSlots(day)),
-              style: AppTextStyles.of(context).bodySmall.copyWith(color: ink),
-            ),
-          ],
-        ),
-        AppSpacing.verticalSm,
-        _Group(
-          children: [
-            for (final slot in day.slots) SlotRow(slot: slot, controller: c),
-          ],
-        ),
-        if (bookings.isNotEmpty) ...[
-          AppSpacing.verticalXl,
-          _SectionTitle(s.myBookings),
-          AppSpacing.verticalSm,
-          _Group(
-            children: [
-              for (final booking in bookings)
-                _BookingRow(booking: booking, controller: c),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// two lines under the week: whether it can be booked, and how much is left
-class _Status extends StatelessWidget {
-  const _Status({required this.controller, required this.week});
-  final PianoRoomController controller;
-  final PianoRoomWeek week;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final c = controller;
-    final ink = roomInk(context);
-    final quota = week.quota;
-    final window = c.window;
-    final nextOpening = c.nextOpening;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      // short lines of steady size, centred under the week they describe
-      child: Column(
-        children: [
-          Text(
-            switch (window) {
-              BookingWindowStatus.upcoming => s.upcoming,
-              BookingWindowStatus.open => s.open,
-              BookingWindowStatus.closed => s.closed,
-              BookingWindowStatus.unavailable => s.unavailable,
-            },
-            textAlign: TextAlign.center,
-            style: AppTextStyles.of(context).titleSmall.copyWith(
-              color: window == BookingWindowStatus.open
-                  ? roomAccent(context)
-                  : ink,
-            ),
-          ),
-          // when it opens only matters while the week cannot be booked yet
-          if (window == BookingWindowStatus.upcoming)
-            Text(
-              s.opensAt(roomLongDay(s, c.policy.opensAt(c.selectedWeek))),
-              textAlign: TextAlign.center,
-              style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
-            ),
-          if (nextOpening != null)
-            Text(
-              s.nextWeekOpensAt(roomLongDay(s, nextOpening)),
-              textAlign: TextAlign.center,
-              style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
-            ),
-          Text(
-            s.quota(quota.booked, quota.limit),
-            textAlign: TextAlign.center,
-            style: AppTextStyles.of(context).bodyMedium.copyWith(color: ink),
-          ),
-          if (quota.isPenalized)
-            Text(
-              s.penalty,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.of(
-                context,
-              ).bodySmall.copyWith(color: roomDanger(context)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// one plain surface with hairlines between rows, like a settings list
-class _Group extends StatelessWidget {
-  const _Group({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: roomSurface(context),
-      borderRadius: AppSpacing.borderRadiusDf,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < children.length; index++) ...[
-          if (index > 0)
-            Divider(
-              height: AppSpacing.dividerDf,
-              thickness: AppSpacing.dividerDf,
-              indent: AppSpacing.df,
-              color: roomBorder(context),
-            ),
-          children[index],
-        ],
-      ],
-    ),
-  );
-}
-
-class _BookingRow extends StatelessWidget {
-  const _BookingRow({required this.booking, required this.controller});
-  final PianoRoomBooking booking;
-  final PianoRoomController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = PianoRoomLocalizations.of(context);
-    final c = controller;
-    final ink = roomInk(context);
-    final releasable = c.canRelease(booking);
-    final confirmed = booking.status == BookingStatus.confirmed;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(
-        start: AppSpacing.df,
-        end: AppSpacing.xs,
-        top: AppSpacing.sm,
-        bottom: AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  roomTime(s, booking.start, booking.end),
-                  style: AppTextStyles.of(
-                    context,
-                  ).bodyLarge.copyWith(color: ink),
-                ),
-                Text(
-                  roomLongDay(s, booking.start),
-                  style: AppTextStyles.of(
-                    context,
-                  ).bodySmall.copyWith(color: ink),
-                ),
-                // a confirmed booking needs no label, anything else does
-                if (!confirmed)
-                  Text(
-                    bookingStatus(s, booking.status),
-                    style: AppTextStyles.of(
-                      context,
-                    ).bodySmall.copyWith(color: ink),
-                  )
-                else if (!releasable)
-                  Text(
-                    s.releaseBlocked,
-                    style: AppTextStyles.of(
-                      context,
-                    ).bodySmall.copyWith(color: ink),
-                  ),
-              ],
-            ),
-          ),
-          if (releasable)
-            AppIconButton(
-              icon: AppIcons.close,
-              size: AppIconButtonSize.medium,
-              tooltip: s.release,
-              onPressed: () => showRoomSheet(
-                context,
-                BookingSheet(
-                  controller: c,
-                  slot: c.week!.days
-                      .expand((day) => day.slots)
-                      .firstWhere((slot) => slot.id == booking.slotId),
-                  releaseBooking: booking,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// all seven days fit at once, so no day hides behind a sideways scroll
-class _DayStrip extends StatelessWidget {
-  const _DayStrip({required this.controller, required this.week});
-  final PianoRoomController controller;
-  final PianoRoomWeek week;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (var index = 0; index < week.days.length; index++)
-        Expanded(
-          child: _DayCell(
-            day: week.days[index],
-            freeSlots: controller.freeSlots(week.days[index]),
-            selected: controller.selectedDay == index,
-            onPressed: () => controller.selectDay(index),
-          ),
-        ),
-    ],
-  );
-}
-
-class _DayCell extends StatelessWidget {
-  const _DayCell({
-    required this.day,
-    required this.freeSlots,
-    required this.selected,
-    required this.onPressed,
+class PianoRoomScreen extends StatefulWidget {
+  const PianoRoomScreen({
+    super.key,
+    required this.isReminding,
+    required this.onRemindChanged,
   });
-  final PianoRoomDay day;
-  final int freeSlots;
-  final bool selected;
-  final VoidCallback onPressed;
+
+  // null while the host cannot remind
+  final ValueListenable<bool>? isReminding;
+  final ValueChanged<bool>? onRemindChanged;
+
+  @override
+  State<PianoRoomScreen> createState() => _PianoRoomScreenState();
+}
+
+class _PianoRoomScreenState extends State<PianoRoomScreen> {
+  late PianoRoomController _controller;
+  Route<void>? _hourRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller = PianoRoomScope.of(context);
+  }
+
+  // a sheet of the account that left must not stay over the next one
+  @override
+  void dispose() {
+    final route = _hourRoute;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  Future<void> _book() async {
+    final controller = _controller;
+    try {
+      await controller.book(controller.pickedSlots);
+    } finally {
+      if (controller.wasChanged) NumerFeedback.play(NumerTouch.done);
+    }
+  }
+
+  Future<void> _openHour(PianoRoomSlot slot) async {
+    final controller = _controller;
+    final booking = controller.bookingOf(slot);
+    if (booking == null || controller.submitting) return;
+    await showNumerFormSheet<void>(
+      context,
+      builder: (context) {
+        final route = ModalRoute.of(context);
+        if (mounted) _hourRoute = route as Route<void>?;
+        return PianoRoomStringsScope(
+          child: HourSheet(controller: controller, booking: booking),
+        );
+      },
+    );
+    if (!mounted) return;
+    _hourRoute = null;
+    // its error was said in the sheet
+    if (controller.mutationFailure != null) controller.clearOutcome();
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = PianoRoomLocalizations.of(context);
-    final ink = roomInk(context);
-    final accent = roomAccent(context);
-    final booked = day.slots.any((slot) => slot.belongsToCurrentStudent);
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : _motion;
-    return Semantics(
-      selected: selected,
-      onTap: onPressed,
-      button: true,
-      label: '${roomDate(s, day.date)}, ${s.availableCount(freeSlots)}',
-      value: booked ? s.ownSlot : null,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: AppSpacing.borderRadiusMd,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-          // large text shrinks inside the cell rather than breaking the row
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              children: [
-                Text(
-                  DateFormat.E(s.localeName).format(day.date),
-                  style: AppTextStyles.of(
-                    context,
-                  ).labelSmall.copyWith(color: ink),
-                ),
-                AppSpacing.verticalXs,
-                AnimatedContainer(
-                  duration: motion,
-                  curve: Curves.easeOutCubic,
-                  width: AppSpacing.xxxl - AppSpacing.md,
-                  height: AppSpacing.xxxl - AppSpacing.md,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: selected ? 1 : 0),
-                    shape: BoxShape.circle,
+    final c = _controller;
+    // the bar takes this inset from the page
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) => NumerScrollPage(
+        title: NumerFittedTitle(s.title),
+        actions: [?_bell(s)],
+        onRefresh: c.canRetryLoad ? c.load : null,
+        bottomBar: _bar(s),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _readingWidth),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: NumerSpace.md,
+                    right: NumerSpace.lg,
+                    bottom: bottomInset + NumerSpace.lg,
                   ),
-                  child: Text(
-                    DateFormat.d(s.localeName).format(day.date),
-                    style: AppTextStyles.of(context).titleMedium.copyWith(
-                      color: selected ? roomOnAccent(context) : ink,
-                    ),
-                  ),
+                  child: _content(s),
                 ),
-                AppSpacing.verticalXs,
-                // a small mark under a day that holds one of your bookings
-                AnimatedContainer(
-                  duration: motion,
-                  width: AppSpacing.xs * 1.5,
-                  height: AppSpacing.xs * 1.5,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: booked ? 1 : 0),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
+
+  Widget? _bell(PianoRoomLocalizations s) {
+    final PianoRoomScreen(:isReminding, :onRemindChanged) = widget;
+    if (isReminding == null || onRemindChanged == null) return null;
+    return ValueListenableBuilder(
+      valueListenable: isReminding,
+      builder: (context, isOn, _) => NumerBell(
+        isOn: isOn,
+        label: s.remindOpening,
+        onChanged: onRemindChanged,
+      ),
+    );
+  }
+
+  Widget _bar(PianoRoomLocalizations s) {
+    final c = _controller;
+    final picked = c.pickedSlots;
+    final failure = _hourRoute == null ? c.mutationFailure : null;
+    return BookingBar(
+      isBusy: c.submitting && _hourRoute == null,
+      label: !c.canRetryLoad || picked.isEmpty
+          ? null
+          : picked.length == 1
+          ? s.bookOne(roomSlot(s, picked.single))
+          : s.bookMany(picked.length),
+      message: !c.canRetryLoad || failure == null
+          ? null
+          : failureMessage(s, failure, taken: c.takenSlots),
+      onBook: _book,
+    );
+  }
+
+  Widget _content(PianoRoomLocalizations s) {
+    final c = _controller;
+    if (!c.canRetryLoad) return _message(s, failureMessage(s, c.loadFailure!));
+    return Column(
+      children: [
+        NumerModeSwitch(
+          labels: [s.thisWeek, s.nextWeek],
+          selected: c.isNextWeek ? 1 : 0,
+          onSelect: (index) => c.showWeek(isNext: index == 1),
+        ),
+        const SizedBox(height: NumerSpace.sm),
+        WeekPager(
+          week: c.selectedWeek,
+          onTurn: (isForward) => c.showWeek(isNext: isForward),
+          child: _week(s),
+        ),
+        WeekStatus(controller: c),
+      ],
+    );
+  }
+
+  Widget _week(PianoRoomLocalizations s) {
+    final c = _controller;
+    return switch (c.phase) {
+      SchedulePhase.failed => _message(s, failureMessage(s, c.loadFailure!)),
+      SchedulePhase.empty => _message(s, s.empty),
+      SchedulePhase.loading => Semantics(
+        liveRegion: true,
+        label: s.loading,
+        child: NumerPending(
+          child: WeekGrid(controller: c, onOwnSlot: _openHour),
+        ),
+      ),
+      SchedulePhase.ready => WeekGrid(controller: c, onOwnSlot: _openHour),
+    };
+  }
+
+  Widget _message(PianoRoomLocalizations s, String text) => Semantics(
+    liveRegion: true,
+    child: NumerEmptyState(
+      message: text,
+      actionLabel: s.retry,
+      onAction: _controller.canRetryLoad ? _controller.load : null,
+    ),
+  );
 }
