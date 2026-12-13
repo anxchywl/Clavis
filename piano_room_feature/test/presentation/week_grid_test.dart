@@ -69,7 +69,7 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('the bell shows until booking opens and tells the host', (
+  testWidgets('the bell stands in the header and tells the host', (
     tester,
   ) async {
     usePhone(tester);
@@ -97,7 +97,7 @@ void main() {
     now = openingTime;
     await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
-    expect(bell, findsNothing);
+    expect(bell, findsOneWidget);
     await stop(tester);
   });
 
@@ -120,6 +120,10 @@ void main() {
     usePhone(tester);
     await show(tester, host(testRepository(policy, limit: 1)));
     expect(find.text('0 of 1 hours booked'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('0 of 1 hours booked')).dy,
+      greaterThan(tester.getBottomLeft(find.text('21:00')).dy),
+    );
     expect(find.text('Your weekly limit is reduced'), findsOneWidget);
     await stop(tester);
   });

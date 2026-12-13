@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:numer_ui/numer_ui.dart';
 
@@ -11,44 +10,19 @@ const double _lineHeight = 48;
 
 // one line about the week on screen, and what else has to be said
 class WeekStatus extends StatelessWidget {
-  const WeekStatus({
-    super.key,
-    required this.controller,
-    required this.isReminding,
-    required this.onRemindChanged,
-  });
+  const WeekStatus({super.key, required this.controller});
 
   final PianoRoomController controller;
-
-  // null while the host cannot remind
-  final ValueListenable<bool>? isReminding;
-  final ValueChanged<bool>? onRemindChanged;
 
   @override
   Widget build(BuildContext context) {
     final s = PianoRoomLocalizations.of(context);
     final c = controller;
-    final isReminding = this.isReminding;
-    final onRemindChanged = this.onRemindChanged;
     return Column(
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: _lineHeight),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(child: _Line(_status(s))),
-              if (_isWaiting && isReminding != null && onRemindChanged != null)
-                ValueListenableBuilder(
-                  valueListenable: isReminding,
-                  builder: (context, isOn, _) => NumerBell(
-                    isOn: isOn,
-                    label: s.remindOpening,
-                    onChanged: onRemindChanged,
-                  ),
-                ),
-            ],
-          ),
+          child: Center(child: _Line(_status(s))),
         ),
         if (c.week?.quota.isPenalized ?? false) _Line(s.penalty),
         if (c.hasStaleData)

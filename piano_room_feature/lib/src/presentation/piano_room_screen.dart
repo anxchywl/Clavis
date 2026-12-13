@@ -26,6 +26,7 @@ class PianoRoomScreen extends StatefulWidget {
     required this.onRemindChanged,
   });
 
+  // null while the host cannot remind
   final ValueListenable<bool>? isReminding;
   final ValueChanged<bool>? onRemindChanged;
 
@@ -95,6 +96,7 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
       listenable: c,
       builder: (context, _) => NumerScrollPage(
         title: NumerFittedTitle(s.title),
+        actions: [?_bell(s)],
         onRefresh: c.canRetryLoad ? c.load : null,
         bottomBar: _bar(s),
         slivers: [
@@ -114,6 +116,19 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget? _bell(PianoRoomLocalizations s) {
+    final PianoRoomScreen(:isReminding, :onRemindChanged) = widget;
+    if (isReminding == null || onRemindChanged == null) return null;
+    return ValueListenableBuilder(
+      valueListenable: isReminding,
+      builder: (context, isOn, _) => NumerBell(
+        isOn: isOn,
+        label: s.remindOpening,
+        onChanged: onRemindChanged,
       ),
     );
   }
@@ -146,16 +161,13 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
           selected: c.isNextWeek ? 1 : 0,
           onSelect: (index) => c.showWeek(isNext: index == 1),
         ),
-        WeekStatus(
-          controller: c,
-          isReminding: widget.isReminding,
-          onRemindChanged: widget.onRemindChanged,
-        ),
+        const SizedBox(height: NumerSpace.sm),
         WeekPager(
           week: c.selectedWeek,
           onTurn: (isForward) => c.showWeek(isNext: isForward),
           child: _week(s),
         ),
+        WeekStatus(controller: c),
       ],
     );
   }
