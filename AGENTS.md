@@ -10,7 +10,8 @@ feature's public entry points. The feature never imports a host.
 The host owns identity, theme, and locale. The feature brings its own header, which
 scrolls away, and NUmer opens it in `NumerModuleScaffold.bare`. Its sheets go to the
 root navigator. The `onBooked` and `onReleased` hooks let NUmer update the account's
-Upcoming items and reminders, and `isOpeningReminderOn` with `onOpeningReminderChanged`
+Upcoming items and reminders, `onWeekLoaded` lets it match them to the student's bookings
+of a loaded week, and `isOpeningReminderOn` with `onOpeningReminderChanged`
 show the bell.
 The host checks the account before applying late callbacks.
 

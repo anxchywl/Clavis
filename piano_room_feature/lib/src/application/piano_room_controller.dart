@@ -19,6 +19,7 @@ class PianoRoomController extends ChangeNotifier {
     required this.now,
     this.onBooked,
     this.onReleased,
+    this.onWeekLoaded,
   }) : selectedWeek = policy.initialWeek(now());
 
   final PianoRoomRepository repository;
@@ -27,6 +28,7 @@ class PianoRoomController extends ChangeNotifier {
   final DateTime Function() now;
   final void Function(PianoRoomBooking booking)? onBooked;
   final void Function(String bookingId)? onReleased;
+  final void Function(PianoRoomWeek week)? onWeekLoaded;
 
   DateTime selectedWeek;
   PianoRoomWeek? week;
@@ -46,6 +48,9 @@ class PianoRoomController extends ChangeNotifier {
   bool _loadRunning = false;
   bool _loadQueued = false;
   DateTime? _loadingWeek;
+  DateTime? _changingWeek;
+  // a change overlaps the running load, its answer may not show the change
+  bool _isAnswerOld = false;
   Future<void>? _loadCycle;
   final Map<String, String> _requests = {};
   final List<String> _picks = [];
@@ -150,7 +155,9 @@ class PianoRoomController extends ChangeNotifier {
     notifyListeners();
 
     if (_loadRunning) {
-      if (_loadingWeek != selectedWeek) _loadQueued = true;
+      if (_loadingWeek != selectedWeek || (_isAnswerOld && !submitting)) {
+        _loadQueued = true;
+      }
       return _loadCycle!;
     }
 
@@ -180,6 +187,8 @@ class PianoRoomController extends ChangeNotifier {
   }
 
   Future<void> _loadWeek(DateTime monday) async {
+    _isAnswerOld = submitting && _changingWeek == monday;
+    PianoRoomWeek? loaded;
     try {
       final result = await repository.loadWeek(monday);
       validatePianoRoomWeek(
@@ -194,6 +203,7 @@ class PianoRoomController extends ChangeNotifier {
       loadFailure = null;
       _accepted.clear();
       _dropLostPicks();
+      if (phase == SchedulePhase.ready && !_isAnswerOld) loaded = result;
     } on PianoRoomFailure catch (failure) {
       _applyLoadFailure(monday, failure.code);
     } catch (_) {
@@ -203,6 +213,7 @@ class PianoRoomController extends ChangeNotifier {
       refreshing = false;
       notifyListeners();
     }
+    if (loaded != null && !_accountRetired) onWeekLoaded?.call(loaded);
   }
 
   void _applyLoadFailure(DateTime monday, PianoRoomFailureCode code) {
@@ -286,6 +297,8 @@ class PianoRoomController extends ChangeNotifier {
     if (submitting || _disposed) return false;
     final generation = _generation;
     submitting = true;
+    _changingWeek = selectedWeek;
+    if (_loadingWeek == selectedWeek) _isAnswerOld = true;
     clearOutcome();
     notifyListeners();
     final reports = <VoidCallback>[];

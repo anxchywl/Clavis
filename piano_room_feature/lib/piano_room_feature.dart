@@ -27,6 +27,7 @@ class PianoRoomFeature extends StatefulWidget {
     this.refreshInterval = const Duration(seconds: 30),
     this.onBooked,
     this.onReleased,
+    this.onWeekLoaded,
     this.isOpeningReminderOn,
     this.onOpeningReminderChanged,
   });
@@ -37,6 +38,9 @@ class PianoRoomFeature extends StatefulWidget {
   final Duration refreshInterval;
   final void Function(PianoRoomBooking booking)? onBooked;
   final void Function(String bookingId)? onReleased;
+
+  // every complete answer, also when it shows what is known already
+  final void Function(PianoRoomWeek week)? onWeekLoaded;
 
   // the bell beside the opening time, there is none without both
   final ValueListenable<bool>? isOpeningReminderOn;
@@ -102,6 +106,7 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
       // read through the widget, so a rebuilt host callback needs no new state
       onBooked: (booking) => widget.onBooked?.call(booking),
       onReleased: (bookingId) => widget.onReleased?.call(bookingId),
+      onWeekLoaded: (week) => widget.onWeekLoaded?.call(week),
     );
     unawaited(_controller.load());
   }
