@@ -180,7 +180,9 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
       SchedulePhase.loading => Semantics(
         liveRegion: true,
         label: s.loading,
-        child: WeekGrid(controller: c, onOwnSlot: _openHour),
+        child: NumerPending(
+          child: WeekGrid(controller: c, onOwnSlot: _openHour),
+        ),
       ),
       SchedulePhase.ready => WeekGrid(controller: c, onOwnSlot: _openHour),
     };
