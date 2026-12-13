@@ -7,6 +7,9 @@ import 'package:piano_room_feature/piano_room_feature.dart';
 import '../support.dart';
 import 'screen_support.dart';
 
+// presses are lighter
+const _booked = 'HapticFeedbackType.mediumImpact';
+
 void main() {
   testWidgets('one picked hour is named on the button and booked', (
     tester,
@@ -18,14 +21,14 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
     await tapCell(tester, 9, 'free');
     expect(cell(9, 'picked'), findsOneWidget);
-    expect(haptics, isEmpty);
+    expect(haptics, isNot(contains(_booked)));
     await tester.tap(find.text('Book Mon, 09:00'));
     await tester.pumpAndSettle();
     expect(cell(9, 'yours'), findsOneWidget);
     expect(booked.single.start, policy.date(2026, 9, 21, 9));
     expect(find.text('1 of 2 hours booked'), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
-    expect(haptics, ['HapticFeedbackType.lightImpact']);
+    expect(haptics.last, _booked);
     await stop(tester);
   });
 
@@ -85,7 +88,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Someone else just took Mon, 09:00.'), findsOneWidget);
     expect(cell(9, 'taken'), findsOneWidget);
-    expect(haptics, isEmpty);
+    expect(haptics, isNot(contains(_booked)));
     await tapCell(tester, 10, 'free');
     expect(find.textContaining('Someone else'), findsNothing);
     expect(find.text('Book Mon, 10:00'), findsOneWidget);

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 import '../application/piano_room_controller.dart';
@@ -61,7 +60,7 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
     try {
       await controller.book(controller.pickedSlots);
     } finally {
-      if (controller.wasChanged) unawaited(HapticFeedback.lightImpact());
+      if (controller.wasChanged) NumerFeedback.play(NumerTouch.done);
     }
   }
 
