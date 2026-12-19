@@ -18,6 +18,7 @@ export 'src/domain/piano_room_models.dart';
 export 'src/domain/piano_room_policy.dart';
 export 'src/domain/piano_room_repository.dart';
 export 'src/l10n/piano_room_strings.dart';
+export 'src/presentation/piano_room_waiting.dart';
 
 class PianoRoomFeature extends StatefulWidget {
   const PianoRoomFeature({

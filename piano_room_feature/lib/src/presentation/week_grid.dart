@@ -58,19 +58,7 @@ class WeekGrid extends StatelessWidget {
     );
     return Row(
       children: [
-        SizedBox(
-          width: _hourWidth,
-          child: ExcludeSemantics(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                roomHour(PianoRoomLocalizations.of(context), start),
-                style: context.text.meta,
-              ),
-            ),
-          ),
-        ),
+        _HourLabel(start),
         for (var day = 0; day < DateTime.daysPerWeek; day++)
           Expanded(child: _cell(context, day, hour)),
       ],
@@ -81,9 +69,7 @@ class WeekGrid extends StatelessWidget {
     final week = controller.week;
     // the week keeps its place while it loads
     if (week == null) {
-      return const ExcludeSemantics(
-        child: SlotCell(look: SlotLook.closed, label: '', onTap: null),
-      );
+      return const _WaitingCell();
     }
     final slot = week.days[day].slots[hour];
     final look = _lookOf(slot);
@@ -119,6 +105,59 @@ class WeekGrid extends StatelessWidget {
     SlotLook.taken => s.otherBooking,
     SlotLook.closed => s.notEligible,
   };
+}
+
+// the grid while the clock that names its days is not known
+class WaitingGrid extends StatelessWidget {
+  const WaitingGrid({super.key});
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: _maxTextScale,
+    child: Column(
+      children: [
+        const SizedBox(height: _headerHeight),
+        for (var hour = 0; hour < _hours; hour++)
+          Row(
+            children: [
+              _HourLabel(DateTime(2000, 1, 1, _firstHour + hour)),
+              for (var day = 0; day < DateTime.daysPerWeek; day++)
+                const Expanded(child: _WaitingCell()),
+            ],
+          ),
+      ],
+    ),
+  );
+}
+
+class _WaitingCell extends StatelessWidget {
+  const _WaitingCell();
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: SlotCell(look: SlotLook.closed, label: '', onTap: null),
+  );
+}
+
+class _HourLabel extends StatelessWidget {
+  const _HourLabel(this.start);
+
+  final DateTime start;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: _hourWidth,
+    child: ExcludeSemantics(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          roomHour(PianoRoomLocalizations.of(context), start),
+          style: context.text.meta,
+        ),
+      ),
+    ),
+  );
 }
 
 class _DayHeader extends StatelessWidget {

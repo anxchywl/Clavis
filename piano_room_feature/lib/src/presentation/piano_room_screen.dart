@@ -11,12 +11,10 @@ import '../l10n/piano_room_strings.dart';
 import 'booking_bar.dart';
 import 'hour_sheet.dart';
 import 'piano_room_formatting.dart';
+import 'room_column.dart';
 import 'week_grid.dart';
 import 'week_pager.dart';
 import 'week_status.dart';
-
-// a phone column even on a tablet, so cells never stretch across the screen
-const double _readingWidth = 576;
 
 class PianoRoomScreen extends StatefulWidget {
   const PianoRoomScreen({
@@ -100,19 +98,7 @@ class _PianoRoomScreenState extends State<PianoRoomScreen> {
         bottomBar: _bar(s),
         slivers: [
           SliverToBoxAdapter(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _readingWidth),
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: NumerSpace.md,
-                    right: NumerSpace.lg,
-                    bottom: bottomInset + NumerSpace.lg,
-                  ),
-                  child: _content(s),
-                ),
-              ),
-            ),
+            child: RoomColumn(bottomInset: bottomInset, child: _content(s)),
           ),
         ],
       ),
