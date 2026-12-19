@@ -126,6 +126,24 @@ def test_a_retry_with_the_same_key_returns_the_same_booking(
     assert week(client)["quota"]["booked"] == 1
 
 
+def test_a_key_of_a_released_booking_books_nothing(client: TestClient) -> None:
+    first = book(client, slot(21, 10)).json()["data"]
+    client.post(
+        f"/api/v1/bookings/{first['id']}/release",
+        headers=bearer(STUDENT_TOKEN),
+    )
+    replay = book(client, slot(21, 10))
+    assert replay.status_code == 200
+    assert replay.json()["data"]["id"] == first["id"]
+    assert replay.json()["data"]["status"] == "released"
+    assert week(client)["quota"]["booked"] == 0
+
+    fresh = book(client, slot(21, 10), key="request-key-0002")
+    assert fresh.status_code == 201
+    assert fresh.json()["data"]["id"] != first["id"]
+    assert week(client)["quota"]["booked"] == 1
+
+
 def test_a_key_reused_for_another_slot_is_refused(client: TestClient) -> None:
     book(client, slot(21, 10))
     response = book(client, slot(21, 11))

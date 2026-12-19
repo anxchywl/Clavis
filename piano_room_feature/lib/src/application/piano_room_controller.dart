@@ -270,6 +270,18 @@ class PianoRoomController extends ChangeNotifier {
     ).join(),
   );
 
+  // a known request gets its old booking back, even one that was released since
+  Future<PianoRoomBooking> _request(String slotId) async {
+    Future<PianoRoomBooking> send() =>
+        repository.book(slotId: slotId, requestId: _requestFor(slotId));
+    final booking = await send();
+    if (booking.status != BookingStatus.released || _accountRetired) {
+      return booking;
+    }
+    _requests.remove(slotId);
+    return send();
+  }
+
   // the server takes one hour at a time, a lost one does not stop the next
   Future<bool> book(List<PianoRoomSlot> slots) => _mutate((accept) async {
     PianoRoomFailure? lost;
@@ -277,10 +289,7 @@ class PianoRoomController extends ChangeNotifier {
     for (final slot in slots) {
       if (_accountRetired) return;
       try {
-        final booking = await repository.book(
-          slotId: slot.id,
-          requestId: _requestFor(slot.id),
-        );
+        final booking = await _request(slot.id);
         _accepted[slot.id] = booking;
         accept(() => onBooked?.call(booking));
       } on PianoRoomFailure catch (failure) {

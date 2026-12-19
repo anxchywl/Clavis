@@ -27,7 +27,7 @@ Repository results are checked before the UI uses them. The check covers the req
 
 Booking is not optimistic. The UI waits for repository confirmation.
 
-A booking request keeps the same secure random request ID after an unclear network failure. The server stores it as the `Idempotency-Key`. Reusing that ID with another slot is rejected. Release retries are safe.
+A booking request keeps the same secure random request ID after an unclear network failure. The server stores it as the `Idempotency-Key`. Reusing that ID with another slot is rejected. Repeating it returns the first booking in its current state, so a retry never books twice. When that booking is already released, for example after a release whose answer was lost, the app sends the hour once more with a new ID. Release retries are safe.
 
 The backend checks and writes inside one database transaction, backed by a unique index on active slots. The mock does the same without an asynchronous gap, which only models one process.
 
