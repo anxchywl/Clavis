@@ -156,6 +156,37 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('an open week goes on refreshing after a failure', (
+    tester,
+  ) async {
+    usePhone(tester);
+    final repo = SwitchableRepository(testRepository(policy));
+    var now = openingTime;
+    await show(tester, host(repo, now: () => now));
+    final stale = find.text('You are offline. The hours may have changed.');
+    Future<void> tick() async {
+      now = now.add(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+    }
+
+    repo.loadFailure = PianoRoomFailureCode.offline;
+    await tick();
+    await tester.pump();
+    expect(stale, findsOneWidget);
+
+    // the next try does not blink the line away
+    await tick();
+    expect(stale, findsOneWidget);
+    await tester.pump();
+
+    repo.loadFailure = null;
+    await tick();
+    await tester.pump();
+    expect(stale, findsNothing);
+    expect(repo.loadCount, 4);
+    await stop(tester);
+  });
+
   testWidgets('a refused campus account gets no retry and no week', (
     tester,
   ) async {

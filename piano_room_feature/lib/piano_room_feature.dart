@@ -108,10 +108,8 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
         !_controller.canRetryLoad) {
       return;
     }
-    if (resumed ||
-        (_controller.window == BookingWindowStatus.open &&
-            !_controller.hasStaleData)) {
-      unawaited(_controller.load());
+    if (resumed || _controller.window == BookingWindowStatus.open) {
+      unawaited(_controller.load(keepsFailure: !resumed));
     } else {
       _controller.timeChanged();
     }
