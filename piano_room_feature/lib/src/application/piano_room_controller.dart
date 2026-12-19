@@ -139,13 +139,14 @@ class PianoRoomController extends ChangeNotifier {
     clearOutcome();
   }
 
-  Future<void> load({bool preserveData = true}) {
+  // the timer keeps the last failure on screen until an answer comes
+  Future<void> load({bool preserveData = true, bool keepsFailure = false}) {
     if (_disposed || !canRetryLoad) return Future.value();
     if (selectedWeek.isBefore(_currentWeek)) _turnTo(_currentWeek);
     final hasSelectedWeek = week?.monday == selectedWeek;
     if (preserveData && hasSelectedWeek) {
       refreshing = true;
-      loadFailure = null;
+      if (!keepsFailure) loadFailure = null;
     } else {
       week = null;
       phase = SchedulePhase.loading;
