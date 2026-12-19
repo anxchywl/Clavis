@@ -37,7 +37,7 @@ Calendar rules use IANA data for Asia/Almaty on both sides. The host provides th
 
 The first load shows a static skeleton with one loading announcement. Cached content stays visible during refresh. A refresh failure keeps that content and shows a retry action.
 
-The timer defaults to 30 seconds. It reloads an open window while the schedule is current and idle. Closed and upcoming windows update time-based UI without a periodic network request. The timer pauses when the app is inactive, and resuming triggers a reload if a load or submission is not already in progress.
+The timer defaults to 30 seconds. It reloads an open window while the schedule is current and idle. Closed and upcoming windows update time-based UI without a periodic network request. A second timer waits for the exact opening on Sunday by the server-corrected clock, plus a random delay of up to a second for each phone, and then loads the opened week if it is on screen. The timers pause when the app is inactive, and resuming triggers a reload if a load or submission is not already in progress.
 
 The schedule uses existing numer_ui tokens. The sheet is scrollable and safe-area aware. Text inside the week grid grows up to 1.3 times, so seven columns still fit; all other text is not clamped. The screen and the sheet respect the platform’s reduced-motion setting.
 

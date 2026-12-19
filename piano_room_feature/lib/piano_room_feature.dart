@@ -1,6 +1,8 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'src/application/piano_room_controller.dart';
@@ -49,11 +51,20 @@ class PianoRoomFeature extends StatefulWidget {
   State<PianoRoomFeature> createState() => _PianoRoomFeatureState();
 }
 
+// phones that wait for the same opening do not all ask in the same instant
+const _maxOpeningDelayMs = 1000;
+
 class _PianoRoomFeatureState extends State<PianoRoomFeature>
     with WidgetsBindingObserver {
   late PianoRoomController _controller;
   Timer? _timer;
   DateTime? _lastTick;
+  Timer? _openingTimer;
+  DateTime? _nextOpening;
+  final _openingDelay = Duration(
+    milliseconds: Random().nextInt(_maxOpeningDelayMs),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +76,26 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(widget.refreshInterval, (_) => _tick());
+    _planOpening();
+  }
+
+  // every answer can correct the clock, so each change plans it again
+  void _planOpening() {
+    final now = widget.now();
+    final opening = widget.policy.nextOpening(now);
+    // without a next one the timer of an opening just passed still runs
+    if (_timer == null || opening == null) return;
+    _nextOpening = opening;
+    _openingTimer?.cancel();
+    _openingTimer = Timer(opening.difference(now) + _openingDelay, _open);
+  }
+
+  void _open() {
+    final opening = _nextOpening;
+    if (opening == null) return;
+    if (widget.now().isBefore(opening)) return _planOpening();
+    _nextOpening = null;
+    _controller.bookingOpened();
   }
 
   void _tick({bool resumed = false}) {
@@ -88,11 +119,13 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _open();
       _startTimer();
       _tick(resumed: true);
     } else {
       _timer?.cancel();
       _timer = null;
+      _openingTimer?.cancel();
     }
   }
 
@@ -107,7 +140,7 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
       onBooked: (booking) => widget.onBooked?.call(booking),
       onReleased: (bookingId) => widget.onReleased?.call(bookingId),
       onWeekLoaded: (week) => widget.onWeekLoaded?.call(week),
-    );
+    )..addListener(_planOpening);
     unawaited(_controller.load());
   }
 
@@ -130,6 +163,7 @@ class _PianoRoomFeatureState extends State<PianoRoomFeature>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _openingTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

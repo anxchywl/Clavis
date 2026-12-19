@@ -238,6 +238,19 @@ class PianoRoomController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // the free hours come with an answer given after the opening
+  void bookingOpened() {
+    final hasOpenWeek =
+        week?.monday == selectedWeek &&
+        week?.window == BookingWindowStatus.open &&
+        !hasStaleData;
+    if (submitting || window != BookingWindowStatus.open || hasOpenWeek) {
+      return timeChanged();
+    }
+    if (_loadingWeek == selectedWeek) _isAnswerOld = true;
+    unawaited(load());
+  }
+
   bool get canRetryMutation =>
       mutationFailure == null ||
       mutationFailure == PianoRoomFailureCode.offline ||
