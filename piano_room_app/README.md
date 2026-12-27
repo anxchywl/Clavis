@@ -1,16 +1,8 @@
 # piano_room_app
 
-A new Flutter project.
+The development host of the Piano Room feature: theme, locale and a sample or remote session.
+Students use the feature inside NUmer, this app is not released.
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+How to run it on sample data or against a local backend is in the
+[main README](../README.md#getting-started) and in
+[docs/INFRASTRUCTURE.md](../docs/INFRASTRUCTURE.md).
