@@ -101,3 +101,14 @@ def test_deployment_verifies_the_host_it_connects_to() -> None:
         assert "known_hosts" in text, (
             f"{workflow.name} must pin the host keys it will accept"
         )
+
+
+def test_deployment_waits_for_every_check() -> None:
+    # a check added later and not named here would not hold a deployment back
+    ci = (WORKFLOWS / "ci.yml").read_text()
+    jobs = set(re.findall(r"^  ([\w-]+):$", ci.split("\njobs:\n")[1], re.MULTILINE))
+    deploy = ci.split("\n  deploy:\n")[1]
+    needs = re.search(r"    needs:\n((?:      - [\w-]+\n)+)", deploy)
+    assert needs
+    assert set(re.findall(r"- ([\w-]+)", needs[1])) == jobs - {"deploy"}
+    assert "vars.DEPLOY_ENABLED == 'true'" in deploy
