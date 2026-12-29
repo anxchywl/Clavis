@@ -56,16 +56,27 @@ class _BookingBarState extends State<BookingBar> {
           ),
   );
 
+  // where the tab bar of the host stands, above it while it is there
+  static double _bottomOf(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context).bottom;
+    return padding > MediaQuery.viewPaddingOf(context).bottom
+        ? padding
+        : NumerTabBar.bottomOf(context);
+  }
+
   Widget _content() {
     final s = PianoRoomLocalizations.of(context);
     final message = _message;
     final label = _label;
     return SafeArea(
       top: false,
+      bottom: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: NumerSpace.lg,
-          vertical: NumerSpace.md,
+        padding: EdgeInsets.fromLTRB(
+          NumerSpace.lg,
+          NumerSpace.md,
+          NumerSpace.lg,
+          _bottomOf(context),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -11,6 +11,19 @@ import 'screen_support.dart';
 const _booked = 'HapticFeedbackType.mediumImpact';
 
 void main() {
+  testWidgets('the button stands where the tab bar of the host does', (
+    tester,
+  ) async {
+    usePhone(tester);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    await show(tester, host(testRepository(policy)));
+    await tapCell(tester, 9, 'free');
+    final page = tester.getBottomLeft(find.byType(Scaffold).first).dy;
+    expect(page - tester.getBottomLeft(find.byType(FilledButton)).dy, 24);
+  });
+
   testWidgets('one picked hour is named on the button and booked', (
     tester,
   ) async {
